@@ -1,0 +1,818 @@
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register, RenderElement } from 'claude-code'
+
+import type { Item, PlanData, Status } from '../types'
+import { askedIn, idsIn, keyOf, parsePlan, planRoad, ROAD_WIDTH, stepsFirst } from './plan'
+
+const PANE = 'plan'
+
+const EMPTY: PlanData = { path: null, mtimeMs: 0, files: [], extra: [], items: [] }
+const plan = atom({ plugin: 'planpeek', key: 'plan' } as const, EMPTY, { shape: 'plan-1' })
+const selected = atom({ plugin: 'planpeek', key: 'selected' } as const, null)
+const view = atom({ plugin: 'planpeek', key: 'view' } as const, 'list')
+const pinned = atom({ plugin: 'planpeek', key: 'pinned' } as const, null)
+const notes = atom({ plugin: 'planpeek', key: 'notes' } as const, {})
+const busy = atom({ plugin: 'planpeek', key: 'busy' } as const, null)
+/** How wide the drawing is, in pixels. */
+const zoom = atom({ plugin: 'planpeek', key: 'zoom' } as const, 300)
+const wider = (now: number): number => Math.min(560, now + 60)
+const narrower = (now: number): number => Math.max(180, now - 60)
+
+// Where plans usually live, relative to the project.
+const PLAN_DIRS = ['docs/plans', 'docs/plan', 'docs/planlar', 'plans', 'plan', 'planlar', '.claude/plans']
+// Folders that hold other things too: only files named like a plan count.
+const MIXED_DIRS = ['.', 'docs']
+const PLAN_NAME = /plan|roadmap|yol.?harita|todo|task|görev|gorev|faz|phase/iu
+
+const MARK: Record<Status, string> = { done: '✓', doing: '◐', todo: '○' }
+const COLOR: Record<Status, 'success' | 'warning' | 'inactive'> = {
+  done: 'success',
+  doing: 'warning',
+  todo: 'inactive',
+}
+
+const WORDS = {
+  en: {
+    title: 'Plan',
+    command: 'Open the plan, show one step (/peek A13) or draw it (/peek graph)',
+    hint: '[step | graph]',
+    status: { done: 'Done', doing: 'In progress', todo: 'Not started' },
+    noPlan: 'No plan file was found in this project.',
+    noPlanHelp:
+      'Ask Claude to write a plan. Once its steps are numbered, like “PHASE 1” or “A13”, they show up here by themselves.',
+    noItems: 'This plan has no numbered steps (like “PHASE 1” or “A13”), so the whole file is shown.',
+    unreadable: 'The file could not be read.',
+    rescan: 'Scan again',
+    file: 'Plan file',
+    progress: (done: number, all: number) => `${done} of ${all} steps done`,
+    list: 'List',
+    close: 'Close',
+    raw: 'Raw',
+    smaller: 'Smaller',
+    larger: 'Larger',
+    graph: 'Graph',
+    explain: 'Explain simply',
+    explaining: 'Writing…',
+    explained: 'In plain words',
+    explainFailed: 'The explanation could not be fetched. Try again.',
+    open: 'Show in plan',
+    waiting: (ids: string) => `Heads up: ${ids} should be finished first and is not done yet.`,
+    before: 'Finish these first',
+    after: 'Waiting on this',
+    related: 'Other steps its text mentions',
+    first: 'First',
+    pick: 'Press a step, or type /peek A13.',
+    graphHint: 'Read top to bottom. ✓ done · half-filled in progress · empty not started. NEXT marks what can be started now. Press a step: FIRST marks what it waits on, THEN what waits on it; press it again to clear.',
+    next: 'NEXT',
+    graphTip: '_For the drawing: `/peek graph`_',
+    needs: 'needs',
+    roadBefore: 'FIRST',
+    roadAfter: 'THEN',
+    noGraph: 'A terminal cannot draw the graph; the plan is listed instead.',
+    unknown: (text: string) => `The plan has no step “${text}”.`,
+    system:
+      'You explain one step of a software project plan to someone with no technical background. Write in English. ' +
+      'At most four short sentences: what this step does, why it is needed, and what changes if it is approved. ' +
+      'Avoid jargon; where a term is needed, explain it in a few words. No headings or bullets.',
+    step: 'Step',
+    under: 'Part of',
+    text: 'Its text in the plan',
+    noText: '(no details written)',
+  },
+  tr: {
+    title: 'Plan',
+    command: 'Planı aç, bir maddeyi göster (/peek A13) ya da grafiğini çiz (/peek grafik)',
+    hint: '[madde | grafik]',
+    status: { done: 'Tamamlandı', doing: 'Sürüyor', todo: 'Bekliyor' },
+    noPlan: 'Bu projede plan dosyası bulunamadı.',
+    noPlanHelp:
+      'Claude’dan bir plan yazmasını isteyin. Maddeleri “FAZ 1”, “A13” gibi numaralarsa burada kendiliğinden görünür.',
+    noItems: 'Bu planda numaralı madde yok (“FAZ 1”, “A13” gibi); dosyanın tamamı gösteriliyor.',
+    unreadable: 'Dosya okunamadı.',
+    rescan: 'Yeniden tara',
+    file: 'Plan dosyası',
+    progress: (done: number, all: number) => `${done} / ${all} madde tamamlandı`,
+    list: 'Liste',
+    close: 'Kapat',
+    raw: 'Ham metin',
+    smaller: 'Küçült',
+    larger: 'Büyüt',
+    graph: 'Grafik',
+    explain: 'Sade anlat',
+    explaining: 'Yazılıyor…',
+    explained: 'Sade anlatım',
+    explainFailed: 'Açıklama şu an alınamadı. Yeniden deneyin.',
+    open: 'Planda göster',
+    waiting: (ids: string) => `Dikkat: önce bitmesi gereken ${ids} henüz tamamlanmadı.`,
+    before: 'Önce bunlar bitmeli',
+    after: 'Bunu bekleyenler',
+    related: 'Metinde geçen diğer maddeler',
+    first: 'Önce',
+    pick: 'Bir maddeye basın, ya da /peek A13 yazın.',
+    graphHint: 'Yukarıdan aşağı okunur. ✓ bitti · yarım dolu sürüyor · boş başlanmadı. SIRADA, şimdi başlanabilecek maddeyi gösterir. Bir maddeye bas: ÖNCE onun beklediklerini, SONRA onu bekleyenleri işaretler; bırakmak için tekrar bas.',
+    next: 'SIRADA',
+    graphTip: '_Çizim için: `/peek grafik`_',
+    needs: 'önce:',
+    roadBefore: 'ÖNCE',
+    roadAfter: 'SONRA',
+    noGraph: 'Terminal grafiği çizemez; plan liste olarak gösteriliyor.',
+    unknown: (text: string) => `Planda “${text}” diye bir madde yok.`,
+    system:
+      'Bir yazılım projesinin planındaki tek bir maddeyi, teknik bilgisi olmayan birine anlatıyorsun. Türkçe yaz. ' +
+      'En çok dört kısa cümle: bu madde ne yapıyor, neden gerekli, onaylanırsa ne değişir. ' +
+      'Jargon kullanma; bir terim gerekiyorsa birkaç kelimeyle açıkla. Başlık ya da madde imi kullanma.',
+    step: 'Madde',
+    under: 'Bağlı olduğu bölüm',
+    text: 'Plandaki metni',
+    noText: '(ayrıntı yazılmamış)',
+  },
+}
+
+// What "structured" asks of Claude, so status and links never have to be guessed.
+const FORMAT_RULE = [
+  'When you write or update a project plan, keep it as a Markdown file under docs/plans/ in this structure, which the planpeek panel reads:',
+  '- A phase is a heading with a number: `## PHASE 1: Title`.',
+  '- A step is one checkbox line with a short unique ID: `- [ ] A13 — Title`. Use `[x]` when it is done and `[~]` while it is in progress.',
+  '- Under a step, indented, write `Depends on: A11, A12` when other steps must finish first, then any details.',
+  '- Keep IDs stable once written, and update the checkbox whenever a step starts or finishes.',
+  'When you ask the user about a step, name it by its ID.',
+].join('\n')
+
+const GRAPH = /^(graph|grafik|map|harita)$/iu
+const RAW = /^(raw|ham|md|markdown)$/iu
+/** The drawings already answered for chat rows, by row. */
+const rows = new Map<string, { stamp: string; tree: RenderElement }>()
+/** The pane as last drawn. */
+let pane: { stamp: string; tree: RenderElement } | null = null
+
+type Found = { path: string; mtimeMs: number }
+
+const markdownIn = async (
+  $: EngineInterface,
+  dir: string,
+  isNamedOnly: boolean,
+  isDeep: boolean,
+): Promise<Found[]> => {
+  const entries = await $.fs.list(dir).catch(() => [])
+  const found: Found[] = []
+
+  for (const entry of entries) {
+    const path = dir === '.' ? entry.name : `${dir}/${entry.name}`
+
+    if (entry.kind === 'file' && /\.md$/iu.test(entry.name)) {
+      if (!isNamedOnly || PLAN_NAME.test(entry.name)) {
+        found.push({ path, mtimeMs: entry.mtimeMs })
+      }
+    } else if (entry.kind === 'dir' && isDeep) {
+      found.push(...(await markdownIn($, path, isNamedOnly, false)))
+    }
+  }
+
+  return found
+}
+
+/** Finds the plan files, picks one, and reads it again when it changed. */
+const refresh = async ($: EngineInterface, written?: string): Promise<PlanData> => {
+  const now = await read($, plan)
+  const pin = await read($, pinned)
+  const extra = [...now.extra]
+
+  if (written && !extra.includes(written)) {
+    extra.push(written)
+  }
+
+  const found: Found[] = []
+
+  for (const dir of PLAN_DIRS) {
+    found.push(...(await markdownIn($, dir, false, true)))
+  }
+
+  for (const dir of MIXED_DIRS) {
+    found.push(...(await markdownIn($, dir, true, false)))
+  }
+
+  for (const path of extra) {
+    const stat = await $.fs.stat(path).catch(() => null)
+
+    if (stat?.kind === 'file' && !found.some(one => path.endsWith(`/${one.path}`))) {
+      found.push({ path, mtimeMs: stat.mtimeMs })
+    }
+  }
+
+  if (found.length === 0) {
+    // Claude Code's own plan mode keeps its plans here.
+    const home = await $.env.get('HOME')
+
+    if (home) {
+      found.push(...(await markdownIn($, `${home}/.claude/plans`, false, false)))
+    }
+  }
+
+  const byPath = new Map(found.map(one => [one.path, one]))
+  const files = [...byPath.values()].sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 30)
+  const order = [...files.filter(one => one.path === pin), ...files.filter(one => one.path !== pin)]
+  let next: PlanData = { path: null, mtimeMs: 0, files: files.map(one => one.path), extra, items: [] }
+
+  // The newest file that holds numbered items; a pinned one comes first.
+  for (const one of order.slice(0, 8)) {
+    if (one.path === now.path && one.mtimeMs === now.mtimeMs) {
+      next = { ...next, path: now.path, mtimeMs: now.mtimeMs, items: now.items }
+      break
+    }
+
+    const items = parsePlan(await $.fs.read(one.path).catch(() => ''))
+
+    if (items.length > 0 || one.path === pin) {
+      next = { ...next, path: one.path, mtimeMs: one.mtimeMs, items }
+      break
+    }
+  }
+
+  // No file has numbered items: the newest is still the plan to read.
+  if (next.path === null && order[0]) {
+    next = { ...next, path: order[0].path, mtimeMs: order[0].mtimeMs }
+  }
+
+  // A file Claude wrote that turned out to be no plan is forgotten.
+  if (written && next.path !== written && parsePlan(await $.fs.read(written).catch(() => '')).length < 3) {
+    next = { ...next, extra: next.extra.filter(path => path !== written) }
+  }
+
+  await update($, plan, () => next)
+
+  return next
+}
+
+const fileName = (path: string): string => path.split('/').slice(-2).join('/')
+
+const squeeze = (text: string, most: number): string => {
+  const flat = text.replace(/\s+/gu, ' ').trim()
+
+  return flat.length > most ? `${flat.slice(0, most - 1)}…` : flat
+}
+
+type Words = (typeof WORDS)['en']
+
+/** The steps themselves: a phase is counted by its steps, not beside them. */
+const stepsOf = (items: readonly Item[]): Item[] =>
+  items.filter(one => !items.some(other => other.parent === one.key))
+
+
+/** One step as Markdown: what any surface shows, a remote one too, where no pane is drawn. */
+const cardText = (item: Item, items: readonly Item[], t: Words): string => {
+  const named = (list: readonly Item[]): string =>
+    list.map(one => `${MARK[one.status]} ${one.id} ${squeeze(one.title, 40)}`).join(' · ')
+  const before = items.filter(other => item.deps.includes(other.key))
+  const after = items.filter(other => other.deps.includes(item.key))
+  const waiting = before.filter(other => other.status !== 'done')
+
+  return [
+    `**${item.id} · ${item.title}** — ${MARK[item.status]} ${t.status[item.status]}`,
+    waiting.length > 0 && item.status !== 'done' ? t.waiting(waiting.map(one => one.id).join(', ')) : '',
+    before.length > 0 ? `${t.before}: ${named(before)}` : '',
+    after.length > 0 ? `${t.after}: ${named(after)}` : '',
+    item.body !== '' ? squeeze(item.body, 600) : '',
+  ]
+    .filter(Boolean)
+    .map(line => `> ${line}`)
+    .join('\n>\n')
+}
+
+/** The whole plan as Markdown, the asked step marked and its card on top. */
+const planText = (plan: PlanData, key: string | null, t: Words): string => {
+  const { items } = plan
+  const item = items.find(one => one.key === key)
+  const steps = stepsOf(items)
+  const done = steps.filter(one => one.status === 'done').length
+  const lines: string[] = []
+
+  const walk = (parent: string | null, depth: number): void => {
+    for (const one of items) {
+      const isHere =
+        parent === null
+          ? one.parent === null || !items.some(other => other.key === one.parent)
+          : one.parent === parent
+
+      if (!isHere) {
+        continue
+      }
+
+      const inside = items.filter(other => other.parent === one.key)
+      const count =
+        inside.length > 0 ? ` (${inside.filter(o => o.status === 'done').length}/${inside.length})` : ''
+      const deps = one.deps.map(dep => items.find(other => other.key === dep)?.id).join(', ')
+
+      lines.push(
+        `${'  '.repeat(depth)}- ${one.key === key ? '➤ ' : ''}${MARK[one.status]} **${one.id}** ${squeeze(one.title, 70)}${count}${deps ? ` ← ${deps}` : ''}`,
+      )
+      walk(one.key, depth + 1)
+    }
+  }
+
+  walk(null, 0)
+
+  return [
+    item ? cardText(item, items, t) : '',
+    `**${t.title}** · ${fileName(plan.path ?? '')} · ${t.progress(done, steps.length)}`,
+    lines.join('\n'),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+/** Asks a small model to say one step in plain words and keeps the answer for the pane. */
+const explain = async ($: EngineInterface, one: Item, items: readonly Item[], t: Words): Promise<void> => {
+  const before = items.filter(other => one.deps.includes(other.key))
+  const parent = items.find(other => other.key === one.parent)
+
+  await update($, busy, () => one.key)
+
+  const answer = await $.model
+    .complete({
+      model: 'haiku',
+      maxTokens: 400,
+      system: t.system,
+      prompt: [
+        `${t.step}: ${one.id} — ${one.title}`,
+        parent ? `${t.under}: ${parent.id} — ${parent.title}` : '',
+        before.length > 0 ? `${t.before}: ${before.map(other => `${other.id} ${other.title}`).join('; ')}` : '',
+        `${t.text}:\n${one.body.slice(0, 6000) || t.noText}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+    })
+    .catch(() => null)
+
+  await update($, notes, all => ({
+    ...all,
+    [one.key]: answer?.isAnswered ? answer.text.trim() : t.explainFailed,
+  }))
+  await update($, busy, () => null)
+}
+
+/** Changes what the pane shows, from its top. */
+const setView = async ($: EngineInterface, to: 'list' | 'graph' | 'raw'): Promise<void> => {
+  await update($, view, () => to)
+}
+
+/** Shows the plan with one step framed, without taking the keyboard. */
+const show = async ($: EngineInterface, key: string | null, title: string): Promise<void> => {
+  await update($, selected, () => key)
+  await $.ui.open({ id: PANE, title })
+
+  if (key !== null) {
+    // The whole plan stays listed, so the frame may be far down: bring it into view.
+    await $.ui.scroll({ to: { key: 'frame' }, in: PANE, block: 'start' }).catch(() => null)
+  }
+}
+
+export const register: Register = (on, options) => {
+  const t = WORDS[options.language === 'tr' ? 'tr' : 'en']
+  const labels = { next: t.next, needs: t.needs, before: t.roadBefore, after: t.roadAfter }
+
+  on('session.start', async ($, e, next) => {
+    await $.command.register({ name: 'peek', description: t.command, argumentHint: t.hint })
+    await refresh($)
+
+    return next(e)
+  })
+
+  if (options.planFormat === 'structured') {
+    on('prompt.compose', async ($, e, next) => {
+      const { sections } = await next(e)
+
+      return {
+        sections: [...sections, { id: 'planpeek:format', text: FORMAT_RULE, scope: 'session' }],
+      }
+    })
+  }
+
+  on('command.run', { command: 'peek' }, async ($, e) => {
+    const { items, path } = await refresh($)
+    const wanted = e.args.trim()
+    const isGraph = GRAPH.test(wanted)
+    const isRaw = RAW.test(wanted)
+    const key =
+      wanted && !isGraph && !isRaw
+        ? (idsIn(wanted, items)[0] ?? items.find(item => item.key === keyOf(wanted))?.key)
+        : undefined
+
+    await update($, view, () => (isGraph ? 'graph' : isRaw ? 'raw' : 'list'))
+    await show($, isGraph ? await read($, selected) : (key ?? null), t.title)
+
+    if (path === null) {
+      return { text: t.noPlan }
+    }
+
+    if (isRaw) {
+      // The file as it is written, unrendered.
+      return { text: `\`\`\`\`markdown\n${await $.fs.read(path).catch(() => t.unreadable)}\n\`\`\`\`` }
+    }
+
+    if (items.length === 0) {
+      return { text: t.noItems }
+    }
+
+    // The plan is written into the chat as well: a device that follows the
+    // session from elsewhere draws no pane.
+    const now = await read($, plan)
+
+    return {
+      text: [
+        wanted && !isGraph && !isRaw && !key ? t.unknown(wanted) : '',
+        planText(now, key ?? null, t),
+        isGraph ? '' : t.graphTip,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+    }
+  })
+
+  // The row of `/peek graph` in the chat is the drawing, on a remote device
+  // too. The engine asks for a row again as the chat scrolls, and a tree that
+  // changes under the finger holds the scroll there: the list stays the
+  // engine's own text row, and the drawing is answered as the same tree until
+  // the plan changes.
+  on('ui.render', { component: 'CommandOutput', props: { command: 'peek' } }, async ($, e, next) => {
+    const { items, mtimeMs, path } = await read($, plan)
+
+    if (e.surface === 'terminal' || items.length === 0 || !GRAPH.test(e.props.args.trim())) {
+      return next(e)
+    }
+
+    const key = await read($, selected)
+    const size = await read($, zoom)
+    const stamp = `${e.surface}|${path}|${mtimeMs}|${key}|${size}`
+    const drawn = rows.get(e.requestId)
+
+    if (drawn?.stamp === stamp) {
+      return drawn.tree
+    }
+
+    const { Box, Button, Svg, Text } = $.ui.resolve(e)
+    const road = planRoad(items, key, labels)!
+    const item = items.find(one => one.key === key)
+    // Each step is its own picture in a button: a press frames it and opens its card.
+    const tree = (
+      <Box flexDirection="column" gap="sm">
+        <Box gap="sm">
+          <Button key="smaller" label={`− ${t.smaller}`} onPress={() => update($, zoom, narrower)} />
+          <Button key="larger" label={`+ ${t.larger}`} onPress={() => update($, zoom, wider)} />
+        </Box>
+        <Box flexDirection="column" alignItems="flex-start">
+          {road.parts.map(one => (
+            <Button
+              key={`road-${one.key}`}
+              plain
+              label={one.label}
+              onPress={() => update($, selected, now => (now === one.key ? null : one.key))}
+            >
+              <Svg
+                source={one.source}
+                alt={one.label}
+                width={size}
+                height={Math.round((one.height * size) / ROAD_WIDTH)}
+              />
+            </Button>
+          ))}
+        </Box>
+        <Text dimColor>{t.graphHint}</Text>
+      </Box>
+    )
+
+    rows.set(e.requestId, { stamp, tree })
+
+    return tree
+  })
+
+  // Claude wrote or changed a Markdown file: it may be the plan.
+  on('tool.call', { tool: ['Write', 'Edit'] }, async ($, e, next) => {
+    const ran = await next(e)
+
+    if (/\.md$/iu.test(e.file_path)) {
+      await refresh($, e.file_path)
+    }
+
+    return ran
+  }).catch(($, e, next) => next(e))
+
+  // Claude asks with its question dialog: show what the question is about.
+  on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
+    const { items } = await refresh($)
+    const [key] = stepsFirst(idsIn(JSON.stringify(e.questions), items), items)
+
+    if (key) {
+      await show($, key, t.title)
+    }
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // Claude ends its reply with a question in plain words.
+  on('turn.complete', async ($, e, next) => {
+    const ended = await next(e)
+
+    if (e.agentId !== undefined || e.reason !== 'answer') {
+      return ended
+    }
+
+    const { items } = await refresh($)
+    const [key] = askedIn(e.answer, items)
+    const item = items.find(one => one.key === key)
+
+    if (!item) {
+      return ended
+    }
+
+    await show($, item.key, t.title)
+
+    // Shown beneath the answer, on every device that follows the session.
+    return { ...ended, text: cardText(item, items, t) }
+  })
+
+  on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => {
+    const { items } = await read($, plan)
+    const asked = stepsFirst(idsIn(JSON.stringify(e.props.questions), items), items).map(
+      key => items.find(item => item.key === key)!,
+    )
+
+    if (asked.length === 0) {
+      return next(e)
+    }
+
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const isTerminal = e.surface === 'terminal'
+    const dialog = await next(e)
+
+    return (
+      <Box flexDirection="column" gap="sm">
+        {asked.slice(0, isTerminal ? 1 : 2).map((item, at) => {
+          const before = items.filter(other => item.deps.includes(other.key))
+
+          return (
+            <Box flexDirection="column" borderStyle="round" borderColor="suggestion" paddingX={1}>
+              <Text bold>
+                {item.id} · {squeeze(item.title, 70)}
+              </Text>
+              <Text color={COLOR[item.status]}>
+                {MARK[item.status]} {t.status[item.status]}
+                {before.length > 0 &&
+                  `  ·  ${t.first}: ${squeeze(before.map(one => `${MARK[one.status]} ${one.id}`).join(', '), 60)}`}
+              </Text>
+              {item.body !== '' && (
+                <Text dimColor>{squeeze(item.body, isTerminal ? 200 : at === 0 ? 480 : 240)}</Text>
+              )}
+              <Button key={`open-${item.key}`} label={t.open} onPress={() => show($, item.key, t.title)} />
+            </Box>
+          )
+        })}
+        {dialog}
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    // The engine asks for the pane again at every scroll. A tree made anew each
+    // time is drawn anew, and the app then goes back to the button last
+    // pressed: the scroll sticks there. Nothing the pane shows changes with
+    // the scroll, so the same tree is answered until something it shows does.
+    const stamp = JSON.stringify([
+      e.surface,
+      e.props.placement,
+      e.props.bodyColumns,
+      await read($, plan),
+      await read($, selected),
+      await read($, view),
+      await read($, zoom),
+      await read($, notes),
+      await read($, busy),
+    ])
+
+    if (pane?.stamp === stamp) {
+      return pane.tree
+    }
+
+    const tree = await (async () => {
+    const { Box, Button, Code, Markdown, Progress, Select, Text } = $.ui.resolve(e)
+    // A terminal draws no picture.
+    const Svg = e.surface === 'terminal' ? null : $.ui.resolve(e).Svg
+    const { items, path, files } = await read($, plan)
+
+    if (path === null) {
+      return (
+        <Box flexDirection="column" gap="md">
+          <Text>{t.noPlan}</Text>
+          <Text dimColor>{t.noPlanHelp}</Text>
+          <Button key="again" label={t.rescan} onPress={() => refresh($)} />
+        </Box>
+      )
+    }
+
+    const key = await read($, selected)
+    const item = items.find(one => one.key === key)
+    const now = await read($, view)
+    const isGraph = now === 'graph'
+    const size = await read($, zoom)
+    const steps = stepsOf(items)
+    const done = steps.filter(one => one.status === 'done').length
+    const childrenOf = (parent: string): Item[] => items.filter(one => one.parent === parent)
+
+    const head = (
+      <Box flexDirection="column" gap="sm">
+        {files.length > 1 && (
+          <Select
+            key="file"
+            label={t.file}
+            value={path}
+            options={files.map(file => ({ value: file, label: fileName(file) }))}
+            onSelect={async value => {
+              await update($, pinned, () => value)
+              await update($, selected, () => null)
+              await refresh($)
+            }}
+          />
+        )}
+        {items.length > 0 && (
+          <Box justifyContent="space-between" alignItems="center" gap="sm">
+            <Box flexGrow={1} flexDirection="column">
+              <Progress label={t.progress(done, steps.length)} value={done} max={steps.length} />
+            </Box>
+            {isGraph && Svg !== null && (
+              <Button key="smaller" label="−" onPress={() => update($, zoom, narrower)} />
+            )}
+            {isGraph && Svg !== null && (
+              <Button key="larger" label="+" onPress={() => update($, zoom, wider)} />
+            )}
+            {now !== 'list' && <Button key="list" label={t.list} onPress={() => setView($, 'list')} />}
+            {now !== 'graph' && (
+              <Button key="view" label={t.graph} onPress={() => setView($, 'graph')} />
+            )}
+            {now !== 'raw' && <Button key="raw" label={t.raw} onPress={() => setView($, 'raw')} />}
+          </Box>
+        )}
+      </Box>
+    )
+
+    if (items.length === 0) {
+      // A plan with no numbered items is still worth reading.
+      return (
+        <Box flexDirection="column" gap="md">
+          {head}
+          <Text dimColor>{t.noItems}</Text>
+          <Markdown text={await $.fs.read(path).catch(() => t.unreadable)} />
+        </Box>
+      )
+    }
+
+    const row = (one: Item, depth: number) => {
+      const inside = childrenOf(one.key)
+
+      return (
+        <Box paddingLeft={depth * 2}>
+          <Button key={`go-${one.key}`} plain onPress={() => update($, selected, () => one.key)}>
+            <Text color={COLOR[one.status]}>{MARK[one.status]}</Text> <Text bold>{one.id}</Text>{' '}
+            {squeeze(one.title, 80)}
+            {inside.length > 0 && (
+              <Text dimColor>
+                {'  '}
+                {inside.filter(child => child.status === 'done').length}/{inside.length}
+              </Text>
+            )}
+            {one.deps.length > 0 && (
+              <Text dimColor>
+                {'  '}← {one.deps.map(dep => items.find(other => other.key === dep)?.id).join(', ')}
+              </Text>
+            )}
+          </Button>
+        </Box>
+      )
+    }
+
+    const links = (label: string, list: readonly Item[]) =>
+      list.length > 0 && (
+        <Box flexDirection="column">
+          <Text dimColor>{label}</Text>
+          {list.map(one => row(one, 0))}
+        </Box>
+      )
+
+    /** The selected step, in a frame, where it stands in the plan. */
+    const framed = async (one: Item, depth: number) => {
+      const before = items.filter(other => one.deps.includes(other.key))
+      const after = items.filter(other => other.deps.includes(one.key))
+      const related = items.filter(other => one.refs.includes(other.key))
+      const waiting = before.filter(other => other.status !== 'done')
+      const note = (await read($, notes))[one.key]
+      const isBusy = (await read($, busy)) === one.key
+
+      return (
+        <Box
+          key="frame"
+          marginLeft={depth * 2}
+          flexDirection="column"
+          gap="sm"
+          borderStyle="round"
+          borderColor="suggestion"
+          paddingX={1}
+        >
+          <Text size="heading" bold>
+            {one.id} · {one.title}
+          </Text>
+          <Text color={COLOR[one.status]}>
+            {MARK[one.status]} {t.status[one.status]}
+          </Text>
+          {waiting.length > 0 && one.status !== 'done' && (
+            <Text color="warning">{t.waiting(waiting.map(other => other.id).join(', '))}</Text>
+          )}
+          {note !== undefined && (
+            <Box flexDirection="column">
+              <Text dimColor>{t.explained}</Text>
+              <Text>{note}</Text>
+            </Box>
+          )}
+          {links(t.before, before)}
+          {links(t.after, after)}
+          {links(t.related, related)}
+          {one.body !== '' && <Markdown text={one.body} />}
+          <Box gap="sm">
+            <Button
+              key="explain"
+              label={isBusy ? t.explaining : t.explain}
+              variant="primary"
+              onPress={() => explain($, one, items, t)}
+            />
+            <Button key="close" label={t.close} onPress={() => update($, selected, () => null)} />
+          </Box>
+        </Box>
+      )
+    }
+
+    const tree = async (parent: string | null, depth: number): Promise<ReturnType<typeof row>[]> => {
+      const rows: ReturnType<typeof row>[] = []
+      const level = items.filter(one =>
+        parent === null
+          ? one.parent === null || !items.some(other => other.key === one.parent)
+          : one.parent === parent,
+      )
+
+      for (const one of level) {
+        rows.push(one.key === key ? await framed(one, depth) : row(one, depth))
+        rows.push(...(await tree(one.key, depth + 1)))
+      }
+
+      return rows
+    }
+
+    if (now === 'raw') {
+      // The plan file as it is written, unrendered.
+      return (
+        <Box flexDirection="column" gap="md">
+          {head}
+          <Code source={await $.fs.read(path).catch(() => t.unreadable)} language="markdown" />
+        </Box>
+      )
+    }
+
+    const whole = isGraph && Svg !== null ? planRoad(items, key, labels) : null
+
+    if (whole !== null && Svg !== null) {
+      return (
+        <Box flexDirection="column" gap="md">
+          {head}
+          <Box flexDirection="column" alignItems="flex-start">
+            {whole.parts.map(one => (
+              <Button
+                key={`road-${one.key}`}
+                plain
+                label={one.label}
+                onPress={() => update($, selected, was => (was === one.key ? null : one.key))}
+              >
+                <Svg
+                  source={one.source}
+                  alt={one.label}
+                  width={size}
+                  height={Math.round((one.height * size) / ROAD_WIDTH)}
+                />
+              </Button>
+            ))}
+          </Box>
+          <Text dimColor>{t.graphHint}</Text>
+        </Box>
+      )
+    }
+
+    return (
+      <Box flexDirection="column" gap="md">
+        {head}
+        {isGraph && <Text dimColor>{t.noGraph}</Text>}
+        <Box flexDirection="column">{await tree(null, 0)}</Box>
+        {!item && <Text dimColor>{t.pick}</Text>}
+      </Box>
+    )
+    })()
+
+    pane = { stamp, tree }
+
+    return tree
+  })
+}
