@@ -248,6 +248,55 @@ test('the panel speaks Turkish when set to', { options: { language: 'tr' } }, as
   await ui.unmount()
 })
 
+test('the plans of the project are listed and a press opens one', async ($, on) => {
+  const OTHER = '# Launch\n\n## PHASE 1 Prepare\n\n- [x] L1 Write the page\n- [ ] L2 Send it\n'
+  on('command.register', () => ({ value: { command: 'plan-peek' } }))
+  on('command.run', () => ({}))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('fs.list', (_, e) => {
+    const path = String(e.path)
+    const file = (name: string, mtimeMs: number) => ({ name, kind: 'file' as const, size: 10, mtimeMs, isLink: false })
+
+    return {
+      value: /(^|\/)shop\/plans$/.test(path)
+        ? [file('launch.md', 9)]
+        : path.endsWith('docs/plans') && !path.includes('shop/')
+          ? [file('plan.md', 5)]
+          : !/\/(docs|plans?|planlar|shop|node_modules)$/.test(path)
+            ? [
+                { name: 'shop', kind: 'dir' as const, size: 0, mtimeMs: 1, isLink: false },
+                { name: 'node_modules', kind: 'dir' as const, size: 0, mtimeMs: 1, isLink: false },
+              ]
+            : [],
+    }
+  })
+  on('fs.read', (_, e) => ({ value: String(e.path).includes('launch') ? OTHER : PLAN }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  // Written into the chat too, with a number to open each by.
+  const listed = await $.command.run({
+    command: 'plan-peek',
+    args: 'plans',
+    origin: { kind: 'human' },
+    presentation: { isFullscreen: false, columns: 80, isColorless: false },
+  } as never)
+  expect(listed.text).toContain('2 plan files found')
+  expect(listed.text).toContain('1. **Launch** · `shop/plans/launch.md` · 1/2 steps')
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /shop\/plans\/launch\.md/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /docs\/plans\/plan\.md/ })).toBeDefined()
+  // The newest plan is the one open; a press opens the other, as a list.
+  expect(await ui.find({ key: 'go-L1' })).toBeUndefined()
+  await ui.press({ key: 'plan-2' })
+  expect(await ui.find({ key: 'go-A13' })).toBeDefined()
+  await ui.press({ key: 'plans' })
+  await ui.press({ key: 'plan-1' })
+  expect(await ui.find({ key: 'go-L1' })).toBeDefined()
+  await ui.unmount()
+})
+
 test('the structured format is asked of Claude only when chosen', { options: { planFormat: 'structured' } }, async ($, on) => {
   on('prompt.compose', () => ({ sections: [] }))
 

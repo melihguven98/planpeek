@@ -48,6 +48,12 @@ const WORDS = {
     list: 'List',
     close: 'Close',
     raw: 'Raw',
+    plans: 'Plans',
+    found: (count: number) => `${count} plan file${count === 1 ? '' : 's'} found in this project. Press one to open it.`,
+    steps: (done: number, all: number) => `${done}/${all} steps`,
+    noNumbers: 'no numbered steps',
+    openNow: 'open now',
+    plansTip: '_To open one: `/plan-peek plans 2`_',
     smaller: 'Smaller',
     larger: 'Larger',
     graph: 'Graph',
@@ -95,6 +101,12 @@ const WORDS = {
     list: 'Liste',
     close: 'Kapat',
     raw: 'Ham metin',
+    plans: 'Planlar',
+    found: (count: number) => `Bu projede ${count} plan dosyası bulundu. Açmak için birine basın.`,
+    steps: (done: number, all: number) => `${done}/${all} madde`,
+    noNumbers: 'numaralı madde yok',
+    openNow: 'şu an açık',
+    plansTip: '_Birini açmak için: `/plan-peek planlar 2`_',
     smaller: 'Küçült',
     larger: 'Büyüt',
     graph: 'Grafik',
@@ -140,6 +152,9 @@ const FORMAT_RULE = [
 
 const GRAPH = /^(graph|grafik|map|harita)$/iu
 const RAW = /^(raw|ham|md|markdown)$/iu
+const PLANS = /^(?:plans|planlar|files|dosyalar)(?:\s+(\d+))?$/iu
+// Folders of a project that hold no plans of its own.
+const SKIPPED = /^(?:\..*|node_modules|dist|build|vendor|target)$/u
 /** The drawings already answered for chat rows, by row. */
 const rows = new Map<string, { stamp: string; tree: RenderElement }>()
 /** The pane as last drawn. */
@@ -199,14 +214,18 @@ const refresh = async ($: EngineInterface, written?: string): Promise<PlanData> 
     }
   }
 
-  if (found.length === 0) {
-    // Claude Code's own plan mode keeps its plans here.
-    const home = await $.env.get('HOME')
+  // A folder of several projects: each one's plans are the project's too.
+  const inside = (await $.fs.list('.').catch(() => []))
+    .filter(entry => entry.kind === 'dir' && !SKIPPED.test(entry.name))
+    .slice(0, 40)
+  const deeper = await Promise.all(
+    inside.flatMap(entry => [
+      ...PLAN_DIRS.map(dir => markdownIn($, `${entry.name}/${dir}`, false, false)),
+      ...MIXED_DIRS.map(dir => markdownIn($, dir === '.' ? entry.name : `${entry.name}/${dir}`, true, false)),
+    ]),
+  )
 
-    if (home) {
-      found.push(...(await markdownIn($, `${home}/.claude/plans`, false, false)))
-    }
-  }
+  found.push(...deeper.flat())
 
   const byPath = new Map(found.map(one => [one.path, one]))
   const files = [...byPath.values()].sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 30)
@@ -242,6 +261,24 @@ const refresh = async ($: EngineInterface, written?: string): Promise<PlanData> 
 
   return next
 }
+
+type Summary = { path: string; title: string; done: number; total: number }
+
+/** What the list of plans says of each file: its own title and how far it is. */
+const summaries = async ($: EngineInterface, files: readonly string[]): Promise<Summary[]> =>
+  Promise.all(
+    files.map(async path => {
+      const text = await $.fs.read(path).catch(() => '')
+      const steps = stepsOf(parsePlan(text))
+
+      return {
+        path,
+        title: /^#\s+(.+)$/mu.exec(text)?.[1]?.trim() ?? fileName(path),
+        done: steps.filter(one => one.status === 'done').length,
+        total: steps.length,
+      }
+    }),
+  )
 
 const fileName = (path: string): string => path.split('/').slice(-2).join('/')
 
@@ -351,8 +388,16 @@ const explain = async ($: EngineInterface, one: Item, items: readonly Item[], t:
 }
 
 /** Changes what the pane shows, from its top. */
-const setView = async ($: EngineInterface, to: 'list' | 'graph' | 'raw'): Promise<void> => {
+const setView = async ($: EngineInterface, to: 'list' | 'graph' | 'raw' | 'plans'): Promise<void> => {
   await update($, view, () => to)
+}
+
+/** Makes one of the found files the plan that is shown. */
+const openPlan = async ($: EngineInterface, path: string): Promise<void> => {
+  await update($, pinned, () => path)
+  await update($, selected, () => null)
+  await refresh($)
+  await update($, view, () => 'list')
 }
 
 /** Shows the plan with one step framed, without taking the keyboard. */
@@ -388,8 +433,42 @@ export const register: Register = (on, options) => {
   }
 
   on('command.run', { command: 'plan-peek' }, async ($, e) => {
-    const { items, path } = await refresh($)
+    const { items, path, files } = await refresh($)
     const wanted = e.args.trim()
+    const listed = PLANS.exec(wanted)
+
+    if (listed) {
+      const pick = listed[1] ? files[Number(listed[1]) - 1] : undefined
+
+      if (pick) {
+        await openPlan($, pick)
+        await show($, null, t.title)
+
+        const now = await read($, plan)
+
+        return { text: now.items.length > 0 ? planText(now, null, t) : t.noItems }
+      }
+
+      await update($, view, () => 'plans')
+      await show($, null, t.title)
+
+      if (files.length === 0) {
+        return { text: t.noPlan }
+      }
+
+      return {
+        text: [
+          `**${t.plans}** · ${t.found(files.length)}`,
+          (await summaries($, files))
+            .map(
+              (one, at) =>
+                `${at + 1}. **${one.title}** · \`${one.path}\` · ${one.total > 0 ? t.steps(one.done, one.total) : t.noNumbers}${one.path === path ? ` · ${t.openNow}` : ''}`,
+            )
+            .join('\n'),
+          t.plansTip,
+        ].join('\n\n'),
+      }
+    }
     const isGraph = GRAPH.test(wanted)
     const isRaw = RAW.test(wanted)
     const key =
@@ -588,12 +667,13 @@ export const register: Register = (on, options) => {
       await read($, busy),
     ])
 
-    if (pane?.stamp === stamp) {
+    // The list of plans reads every file: it is made anew each time.
+    if (pane?.stamp === stamp && (await read($, view)) !== 'plans') {
       return pane.tree
     }
 
     const tree = await (async () => {
-    const { Box, Button, Code, Markdown, Progress, Select, Text } = $.ui.resolve(e)
+    const { Box, Button, Code, Markdown, Progress, Text } = $.ui.resolve(e)
     // A terminal draws no picture.
     const Svg = e.surface === 'terminal' ? null : $.ui.resolve(e).Svg
     const { items, path, files } = await read($, plan)
@@ -618,40 +698,59 @@ export const register: Register = (on, options) => {
     const childrenOf = (parent: string): Item[] => items.filter(one => one.parent === parent)
 
     const head = (
-      <Box flexDirection="column" gap="sm">
-        {files.length > 1 && (
-          <Select
-            key="file"
-            label={t.file}
-            value={path}
-            options={files.map(file => ({ value: file, label: fileName(file) }))}
-            onSelect={async value => {
-              await update($, pinned, () => value)
-              await update($, selected, () => null)
-              await refresh($)
-            }}
-          />
+      <Box justifyContent="space-between" alignItems="center" gap="sm">
+        <Box flexGrow={1} flexDirection="column">
+          {items.length > 0 && (
+            <Progress label={t.progress(done, steps.length)} value={done} max={steps.length} />
+          )}
+        </Box>
+        {isGraph && Svg !== null && (
+          <Button key="smaller" label="−" onPress={() => update($, zoom, narrower)} />
         )}
-        {items.length > 0 && (
-          <Box justifyContent="space-between" alignItems="center" gap="sm">
-            <Box flexGrow={1} flexDirection="column">
-              <Progress label={t.progress(done, steps.length)} value={done} max={steps.length} />
-            </Box>
-            {isGraph && Svg !== null && (
-              <Button key="smaller" label="−" onPress={() => update($, zoom, narrower)} />
-            )}
-            {isGraph && Svg !== null && (
-              <Button key="larger" label="+" onPress={() => update($, zoom, wider)} />
-            )}
-            {now !== 'list' && <Button key="list" label={t.list} onPress={() => setView($, 'list')} />}
-            {now !== 'graph' && (
-              <Button key="view" label={t.graph} onPress={() => setView($, 'graph')} />
-            )}
-            {now !== 'raw' && <Button key="raw" label={t.raw} onPress={() => setView($, 'raw')} />}
-          </Box>
+        {isGraph && Svg !== null && (
+          <Button key="larger" label="+" onPress={() => update($, zoom, wider)} />
+        )}
+        {now !== 'list' && (items.length > 0 || now === 'plans') && (
+          <Button key="list" label={t.list} onPress={() => setView($, 'list')} />
+        )}
+        {now !== 'graph' && items.length > 0 && (
+          <Button key="view" label={t.graph} onPress={() => setView($, 'graph')} />
+        )}
+        {now !== 'raw' && items.length > 0 && (
+          <Button key="raw" label={t.raw} onPress={() => setView($, 'raw')} />
+        )}
+        {now !== 'plans' && (
+          <Button key="plans" label={`${t.plans} (${files.length})`} onPress={() => setView($, 'plans')} />
         )}
       </Box>
     )
+
+    if (now === 'plans') {
+      // Every plan file of the project, a press away.
+      const all = await summaries($, files)
+
+      return (
+        <Box flexDirection="column" gap="md">
+          {head}
+          <Text dimColor>{t.found(all.length)}</Text>
+          <Box flexDirection="column" gap="sm">
+            {all.map((one, at) => (
+              <Button key={`plan-${at + 1}`} plain onPress={() => openPlan($, one.path)}>
+                <Text color={one.path === path ? 'suggestion' : undefined} bold>
+                  {one.path === path ? '● ' : '○ '}
+                  {one.title}
+                </Text>
+                <Text dimColor>
+                  {'  '}
+                  {one.path} · {one.total > 0 ? t.steps(one.done, one.total) : t.noNumbers}
+                  {one.path === path ? ` · ${t.openNow}` : ''}
+                </Text>
+              </Button>
+            ))}
+          </Box>
+        </Box>
+      )
+    }
 
     if (items.length === 0) {
       // A plan with no numbered items is still worth reading.

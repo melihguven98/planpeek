@@ -31,7 +31,7 @@ declare module 'claude-code' {
     planpeek: {
       plan: Shaped<PlanData>
       selected: string | null
-      view: 'list' | 'graph' | 'raw'
+      view: 'list' | 'graph' | 'raw' | 'plans'
       pinned: string | null
       notes: Record<string, string>
       busy: string | null
