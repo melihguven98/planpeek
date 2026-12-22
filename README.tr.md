@@ -52,7 +52,7 @@ Kendiniz açmak için:
 | İstediğiniz | Yazın | Ya da basın |
 | --- | --- | --- |
 | Planın tamamı | `/plan-peek` | **Liste** sekmesi |
-| Tek madde | `/plan-peek A13` | listedeki madde |
+| Tek madde, hangi plandaysa orada | `/plan-peek A13` | listedeki madde |
 | Planın grafiği | `/plan-peek grafik` | **Grafik** sekmesi |
 | Plan dosyasının yazıldığı hâli | `/plan-peek ham` | **Ham metin** sekmesi |
 | Bulunan bütün planlar | `/plan-peek planlar` | **Planlar** sekmesi |

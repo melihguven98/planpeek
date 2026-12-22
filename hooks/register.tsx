@@ -85,7 +85,8 @@ const WORDS = {
     roadBefore: 'FIRST',
     roadAfter: 'THEN',
     noGraph: 'A terminal cannot draw the graph; the plan is listed instead.',
-    unknown: (text: string) => `The plan has no step “${text}”.`,
+    unknown: (text: string) => `No plan here has a step “${text}”.`,
+    foundIn: (path: string) => `Found in another plan, now open: \`${path}\``,
     system:
       'You explain one step of a software project plan to someone with no technical background. Write in English. ' +
       'At most four short sentences: what this step does, why it is needed, and what changes if it is approved. ' +
@@ -148,7 +149,8 @@ const WORDS = {
     roadBefore: 'ÖNCE',
     roadAfter: 'SONRA',
     noGraph: 'Terminal grafiği çizemez; plan liste olarak gösteriliyor.',
-    unknown: (text: string) => `Planda “${text}” diye bir madde yok.`,
+    unknown: (text: string) => `Buradaki hiçbir planda “${text}” diye bir madde yok.`,
+    foundIn: (path: string) => `Başka bir planda bulundu, şimdi o açık: \`${path}\``,
     system:
       'Bir yazılım projesinin planındaki tek bir maddeyi, teknik bilgisi olmayan birine anlatıyorsun. Türkçe yaz. ' +
       'En çok dört kısa cümle: bu madde ne yapıyor, neden gerekli, onaylanırsa ne değişir. ' +
@@ -438,6 +440,29 @@ const explain = async ($: EngineInterface, one: Item, items: readonly Item[], t:
   await update($, busy, () => null)
 }
 
+/**
+ * Looks for a step in other plan files, in the order given, and opens the
+ * first plan that holds it. Steps numbered here ("2.1"), not by the plan,
+ * name nothing across plans and are left out.
+ */
+const findElsewhere = async (
+  $: EngineInterface,
+  paths: readonly string[],
+  pick: (items: Item[]) => string | undefined,
+): Promise<{ path: string; key: string } | null> => {
+  for (const path of paths.slice(0, 12)) {
+    const key = pick(parsePlan(await $.fs.read(path).catch(() => '')))
+
+    if (key && /\p{L}/u.test(key)) {
+      await openPlan($, path)
+
+      return { path, key }
+    }
+  }
+
+  return null
+}
+
 /** Changes what the pane shows, from its top. */
 const setView = async ($: EngineInterface, to: 'list' | 'graph' | 'raw' | 'plans'): Promise<void> => {
   await update($, view, () => to)
@@ -525,34 +550,37 @@ export const register: Register = (on, options) => {
 
     const isGraph = GRAPH.test(wanted)
     const isRaw = RAW.test(wanted)
-    const key =
-      wanted && !isGraph && !isRaw
-        ? (idsIn(wanted, items)[0] ?? items.find(item => item.key === keyOf(wanted))?.key)
-        : undefined
+    const isStep = wanted !== '' && !isGraph && !isRaw
+    const pick = (list: readonly Item[]): string | undefined =>
+      idsIn(wanted, list)[0] ?? list.find(item => item.key === keyOf(wanted))?.key
+    // A step the open plan does not have is looked for in the others: the project's own first.
+    const moved =
+      isStep && !pick(items) ? await findElsewhere($, files.filter(file => file !== path), pick) : null
+    const key = isStep ? (moved?.key ?? pick(items)) : undefined
+    const now = await read($, plan)
 
     await update($, view, () => (isGraph ? 'graph' : isRaw ? 'raw' : 'list'))
     await show($, isGraph ? await read($, selected) : (key ?? null), t.title)
 
-    if (path === null) {
+    if (now.path === null) {
       return { text: files.length > 0 ? t.elsewhere : t.noPlan }
     }
 
     if (isRaw) {
       // The file as it is written, unrendered.
-      return { text: `\`\`\`\`markdown\n${await $.fs.read(path).catch(() => t.unreadable)}\n\`\`\`\`` }
+      return { text: `\`\`\`\`markdown\n${await $.fs.read(now.path).catch(() => t.unreadable)}\n\`\`\`\`` }
     }
 
-    if (items.length === 0) {
+    if (now.items.length === 0) {
       return { text: t.noItems }
     }
 
     // The plan is written into the chat as well: a device that follows the
     // session from elsewhere draws no pane.
-    const now = await read($, plan)
-
     return {
       text: [
-        wanted && !isGraph && !isRaw && !key ? t.unknown(wanted) : '',
+        isStep && !key ? t.unknown(wanted) : '',
+        moved ? t.foundIn(moved.path) : '',
         planText(now, key ?? null, t),
         isGraph ? '' : t.graphTip,
       ]
@@ -631,8 +659,12 @@ export const register: Register = (on, options) => {
 
   // Claude asks with its question dialog: show what the question is about.
   on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
-    const { items } = await refresh($)
-    const [key] = stepsFirst(idsIn(JSON.stringify(e.questions), items), items)
+    const { items, files, shared, path } = await refresh($)
+    const asked = (list: readonly Item[]): string | undefined =>
+      stepsFirst(idsIn(JSON.stringify(e.questions), list), list)[0]
+    const key =
+      asked(items) ??
+      (await findElsewhere($, files.filter(file => file !== path && !shared.includes(file)), asked))?.key
 
     if (key) {
       await show($, key, t.title)
@@ -649,8 +681,14 @@ export const register: Register = (on, options) => {
       return ended
     }
 
-    const { items } = await refresh($)
-    const [key] = askedIn(e.answer, items)
+    const { items: open, files, shared, path } = await refresh($)
+    const asked = (list: readonly Item[]): string | undefined => askedIn(e.answer, list)[0]
+    // Asked about a step of another plan of the project: that plan is opened. Plans from elsewhere are not.
+    const moved = asked(open)
+      ? null
+      : await findElsewhere($, files.filter(file => file !== path && !shared.includes(file)), asked)
+    const items = moved ? (await read($, plan)).items : open
+    const key = moved?.key ?? asked(open)
     const item = items.find(one => one.key === key)
 
     if (!item) {

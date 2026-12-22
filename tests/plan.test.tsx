@@ -385,6 +385,26 @@ test('the plans of the project are listed and a press opens one', async ($, on) 
   await ui.press({ key: 'plans' })
   await ui.press({ key: 'plan-2' })
   expect(await ui.find({ key: 'go-L1' })).toBeDefined()
+  // A step the open plan does not have is found in the other plan, which is then opened.
+  const found = await $.command.run({
+    command: 'plan-peek',
+    args: 'A13',
+    origin: { kind: 'human' },
+    presentation: { isFullscreen: false, columns: 80, isColorless: false },
+  } as never)
+  expect(found.text).toContain('Found in another plan, now open: `docs/plans/plan.md`')
+  expect(found.text).toContain('**A13 · Panel arayüzü**')
+  expect(await ui.find({ key: 'go-A14' })).toBeDefined()
+  const missing = await $.command.run({
+    command: 'plan-peek',
+    args: 'Z99',
+    origin: { kind: 'human' },
+    presentation: { isFullscreen: false, columns: 80, isColorless: false },
+  } as never)
+  expect(missing.text).toContain('No plan here has a step “Z99”')
+  await ui.press({ key: 'plans' })
+  await ui.press({ key: 'plan-2' })
+
   // The views are tabs: all four stay drawn whichever is open.
   for (const key of ['list', 'view', 'raw', 'plans']) {
     expect(await ui.find({ key })).toBeDefined()

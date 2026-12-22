@@ -50,7 +50,7 @@ To open it yourself:
 | You want | Type | Or press |
 | --- | --- | --- |
 | The whole plan | `/plan-peek` | the **List** tab |
-| One step | `/plan-peek A13` | the step in the list |
+| One step, in whichever plan holds it | `/plan-peek A13` | the step in the list |
 | The plan as a graph | `/plan-peek graph` | the **Graph** tab |
 | The plan file as written | `/plan-peek raw` | the **Raw** tab |
 | Every plan that was found | `/plan-peek plans` | the **Plans** tab |
