@@ -81,7 +81,7 @@ test('a question names its items however it spells them', () => {
 })
 
 const project = (on: On): void => {
-  on('command.register', () => ({ value: { command: 'peek' } }))
+  on('command.register', () => ({ value: { command: 'plan-peek' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('env.get', () => ({ value: '/home/someone' }))
   on('fs.list', (_, e) => ({
@@ -110,7 +110,7 @@ test('the command writes the plan into the chat, the asked step on top', async (
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
   const ran = await $.command.run({
-    command: 'peek',
+    command: 'plan-peek',
     args: 'a13',
     origin: { kind: 'human' },
     presentation: { isFullscreen: false, columns: 80, isColorless: false },
@@ -146,13 +146,13 @@ test('the whole plan is drawn a picture to an item, the asked step framed', () =
   expect(all).not.toContain('needs A13')
 })
 
-test('the row of /peek graph in the chat is the drawing, the list stays plain text', async ($, on) => {
+test('the row of /plan-peek graph in the chat is the drawing, the list stays plain text', async ($, on) => {
   project(on)
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('command.run', () => ({}))
   await $.session.start({ cwd: '/', surface: 'mobile', isInteractive: true })
   await $.command.run({
-    command: 'peek',
+    command: 'plan-peek',
     args: '',
     origin: { kind: 'human' },
     presentation: { isFullscreen: false, columns: 80, isColorless: false },
@@ -163,7 +163,7 @@ test('the row of /peek graph in the chat is the drawing, the list stays plain te
       plugin: 'planpeek',
       component: 'CommandOutput',
       surface: 'mobile',
-      props: { command: 'peek', args, text: 'the plan', isErrored: false },
+      props: { command: 'plan-peek', args, text: 'the plan', isErrored: false },
     } as never)
 
   const list = await rowOf('')

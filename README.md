@@ -20,10 +20,10 @@ You do not have to do anything: the panel opens by itself when Claude asks about
 
 | You want | Do this |
 | --- | --- |
-| The whole plan | `/peek`, or the **List** button |
-| One step | `/peek A13`, or press it in the list |
-| The plan as a graph | `/peek graph`, or the **Graph** button |
-| The plan file as written | `/peek raw`, or the **Raw** button |
+| The whole plan | `/plan-peek`, or the **List** button |
+| One step | `/plan-peek A13`, or press it in the list |
+| The plan as a graph | `/plan-peek graph`, or the **Graph** button |
+| The plan file as written | `/plan-peek raw`, or the **Raw** button |
 | A step in plain words | **Explain simply** inside its frame |
 
 Marks: ✓ done, ◐ in progress, ○ not started.
@@ -40,7 +40,7 @@ The graph is for what a list does not show at a glance.
 
 ### Away from the computer
 
-The plan is also written into the chat itself: `/peek` prints it, `/peek graph` draws it, and when Claude asks about a step, that step's card appears under the reply. So it works on a phone or another computer following the session, where the side panel may not be drawn.
+The plan is also written into the chat itself: `/plan-peek` prints it, `/plan-peek graph` draws it, and when Claude asks about a step, that step's card appears under the reply. So it works on a phone or another computer following the session, where the side panel may not be drawn.
 
 ## Settings
 
@@ -73,7 +73,7 @@ planpeek, planı sohbetin yanında tutar. Claude “A13 maddesini uygulayayım m
 - **Kurulum:** yukarıdaki tek komut.
 - **Dil:** `/config` içinde planpeek > Language > `tr`.
 - **Görünümler:** panelin üstündeki düğmelerle **Liste**, **Grafik** ve **Ham metin** (plan dosyasının yazıldığı hâli) arasında geçilir.
-- **Komutlar:** `/peek` (planın tamamı), `/peek A13` (tek madde), `/peek grafik` (çizim), `/peek ham` (dosyanın yazıldığı hâli).
+- **Komutlar:** `/plan-peek` (planın tamamı), `/plan-peek A13` (tek madde), `/plan-peek grafik` (çizim), `/plan-peek ham` (dosyanın yazıldığı hâli).
 - **Grafik:** yukarıdan aşağı okunan bir yol haritasıdır. Her faz bir bant, maddeler altında yapılış sırasıyla dizili kartlardır. **SIRADA** şimdi başlanabilecek maddeyi gösterir. Bir maddeye basınca onun beklediği maddeler **ÖNCE**, onu bekleyenler **SONRA** diye işaretlenir, gerisi soluklaşır; tekrar basınca kalkar. **−** ve **+** çizimi küçültür ve büyütür. Plan değiştikçe çizim de yenilenir.
 - **Başka cihazdan bakarken:** plan sohbetin içine de yazılır; Claude bir maddeyi sorduğunda maddenin kartı cevabın altında görünür.
 - **Plan biçimi:** `free` seçiliyken Claude'un yazdığı plan olduğu gibi okunur; `FAZ 0`, `Adım 3`, `A13` gibi numaralar ve `Bağımlı: A12`, `Durum: tamamlandı` gibi satırlar tanınır. `structured` seçiliyken planpeek Claude'dan planı sabit bir biçimde yazmasını ister.

@@ -34,7 +34,7 @@ const COLOR: Record<Status, 'success' | 'warning' | 'inactive'> = {
 const WORDS = {
   en: {
     title: 'Plan',
-    command: 'Open the plan, show one step (/peek A13) or draw it (/peek graph)',
+    command: 'Open the plan, show one step (/plan-peek A13) or draw it (/plan-peek graph)',
     hint: '[step | graph]',
     status: { done: 'Done', doing: 'In progress', todo: 'Not started' },
     noPlan: 'No plan file was found in this project.',
@@ -61,10 +61,10 @@ const WORDS = {
     after: 'Waiting on this',
     related: 'Other steps its text mentions',
     first: 'First',
-    pick: 'Press a step, or type /peek A13.',
+    pick: 'Press a step, or type /plan-peek A13.',
     graphHint: 'Read top to bottom. ✓ done · half-filled in progress · empty not started. NEXT marks what can be started now. Press a step: FIRST marks what it waits on, THEN what waits on it; press it again to clear.',
     next: 'NEXT',
-    graphTip: '_For the drawing: `/peek graph`_',
+    graphTip: '_For the drawing: `/plan-peek graph`_',
     needs: 'needs',
     roadBefore: 'FIRST',
     roadAfter: 'THEN',
@@ -81,7 +81,7 @@ const WORDS = {
   },
   tr: {
     title: 'Plan',
-    command: 'Planı aç, bir maddeyi göster (/peek A13) ya da grafiğini çiz (/peek grafik)',
+    command: 'Planı aç, bir maddeyi göster (/plan-peek A13) ya da grafiğini çiz (/plan-peek grafik)',
     hint: '[madde | grafik]',
     status: { done: 'Tamamlandı', doing: 'Sürüyor', todo: 'Bekliyor' },
     noPlan: 'Bu projede plan dosyası bulunamadı.',
@@ -108,10 +108,10 @@ const WORDS = {
     after: 'Bunu bekleyenler',
     related: 'Metinde geçen diğer maddeler',
     first: 'Önce',
-    pick: 'Bir maddeye basın, ya da /peek A13 yazın.',
+    pick: 'Bir maddeye basın, ya da /plan-peek A13 yazın.',
     graphHint: 'Yukarıdan aşağı okunur. ✓ bitti · yarım dolu sürüyor · boş başlanmadı. SIRADA, şimdi başlanabilecek maddeyi gösterir. Bir maddeye bas: ÖNCE onun beklediklerini, SONRA onu bekleyenleri işaretler; bırakmak için tekrar bas.',
     next: 'SIRADA',
-    graphTip: '_Çizim için: `/peek grafik`_',
+    graphTip: '_Çizim için: `/plan-peek grafik`_',
     needs: 'önce:',
     roadBefore: 'ÖNCE',
     roadAfter: 'SONRA',
@@ -371,7 +371,7 @@ export const register: Register = (on, options) => {
   const labels = { next: t.next, needs: t.needs, before: t.roadBefore, after: t.roadAfter }
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'peek', description: t.command, argumentHint: t.hint })
+    await $.command.register({ name: 'plan-peek', description: t.command, argumentHint: t.hint })
     await refresh($)
 
     return next(e)
@@ -387,7 +387,7 @@ export const register: Register = (on, options) => {
     })
   }
 
-  on('command.run', { command: 'peek' }, async ($, e) => {
+  on('command.run', { command: 'plan-peek' }, async ($, e) => {
     const { items, path } = await refresh($)
     const wanted = e.args.trim()
     const isGraph = GRAPH.test(wanted)
@@ -428,12 +428,12 @@ export const register: Register = (on, options) => {
     }
   })
 
-  // The row of `/peek graph` in the chat is the drawing, on a remote device
+  // The row of `/plan-peek graph` in the chat is the drawing, on a remote device
   // too. The engine asks for a row again as the chat scrolls, and a tree that
   // changes under the finger holds the scroll there: the list stays the
   // engine's own text row, and the drawing is answered as the same tree until
   // the plan changes.
-  on('ui.render', { component: 'CommandOutput', props: { command: 'peek' } }, async ($, e, next) => {
+  on('ui.render', { component: 'CommandOutput', props: { command: 'plan-peek' } }, async ($, e, next) => {
     const { items, mtimeMs, path } = await read($, plan)
 
     if (e.surface === 'terminal' || items.length === 0 || !GRAPH.test(e.props.args.trim())) {
