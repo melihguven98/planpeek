@@ -1,0 +1,5 @@
+{
+  "name": "planpeek",
+  "owner": { "name": "melihguven98" },
+  "plugins": [{ "name": "planpeek", "source": "./" }]
+}

@@ -1,87 +1,170 @@
 # planpeek
 
-Keeps the plan beside the chat, so you never have to go looking for it.
+**English** | [Türkçe](README.tr.md)
 
-When Claude asks “Should I do A13?”, the panel opens the plan with A13 framed in place: what it is, its status, what has to finish first and what is waiting on it. Switch to the graph and the plan becomes a road map, read top to bottom: a band for each phase, its steps beneath in the order they are done. It is redrawn whenever the plan changes.
+![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Version](https://img.shields.io/badge/version-0.2.0-informational)
 
-Works in the Claude desktop app, the Claude Code terminal and VS Code. *(Türkçe açıklama aşağıda.)*
+A Claude Code mod that keeps the plan beside the chat. When Claude asks “Should I do A13?”, the panel opens the plan with A13 framed in place: what it is, its status, what has to finish first and what is waiting on it. Open it yourself any time with `/plan-peek`.
+
+## Requirements
+
+- Claude Code **2.1.353 or later**. Check with `claude --version`.
+- The panel is drawn in the Claude desktop app (Code tab), in VS Code and in the terminal. A terminal draws no pictures, so it lists the plan instead of drawing the graph.
 
 ## Install
 
+In a Claude Code session, type these two lines:
+
 ```
-/plugin install planpeek --marketplace OWNER/planpeek
+/plugin marketplace add melihguven98/planpeek
 ```
 
-Nothing else to set up.
+```
+/plugin install planpeek@planpeek
+```
+
+Then load it into the session you have open:
+
+```
+/reload-plugins
+```
+
+That is all. Type `/plan-peek` to see it work.
+
+<details>
+<summary>From a terminal instead</summary>
+
+```bash
+claude plugin marketplace add melihguven98/planpeek
+claude plugin install planpeek@planpeek
+```
+
+</details>
 
 ## Use
 
-You do not have to do anything: the panel opens by itself when Claude asks about a step, and a short card for that step appears above the question.
+You do not have to do anything: the panel opens by itself when Claude asks about a step, and a short card for that step appears above the question and under the reply.
 
-| You want | Do this |
-| --- | --- |
-| The whole plan | `/plan-peek`, or the **List** button |
-| One step | `/plan-peek A13`, or press it in the list |
-| The plan as a graph | `/plan-peek graph`, or the **Graph** button |
-| Every plan in the project | `/plan-peek plans`, or the **Plans** button; press one to open it |
-| The plan file as written | `/plan-peek raw`, or the **Raw** button |
-| A step in plain words | **Explain simply** inside its frame |
+To open it yourself:
 
-Marks: ✓ done, ◐ in progress, ○ not started.
+| You want | Type | Or press |
+| --- | --- | --- |
+| The whole plan | `/plan-peek` | the **List** tab |
+| One step | `/plan-peek A13` | the step in the list |
+| The plan as a graph | `/plan-peek graph` | the **Graph** tab |
+| The plan file as written | `/plan-peek raw` | the **Raw** tab |
+| Every plan that was found | `/plan-peek plans` | the **Plans** tab |
+| The second plan of that list | `/plan-peek plans 2` | the plan in the list |
 
-### The graph
+## What you see
 
-The graph is for what a list does not show at a glance.
+The panel has four tabs.
 
-- Each phase is a band with its count (`2/5`), colored by how far it is.
-- Each step is a card on one line under its phase. A step says what it waits on only when that is not simply the step above it.
-- **NEXT** marks the steps that can be started now.
-- Press a step and the drawing answers two questions: the steps it waits on are marked **FIRST**, the steps that wait on it **THEN**, and everything else fades. Press it again to clear.
-- **−** and **+** make the drawing smaller and larger.
+- **Plans**: every plan file found, in two groups. *This project* holds the project's own plans. *Elsewhere* holds plans in other project folders one level down and in Claude Code's own plan folder (`~/.claude/plans`); these are never opened unless you press one. Each line shows the plan's title, its path and how far it is.
+- **List**: the plan as a tree of phases and steps. Marks: ✓ done, ◐ in progress, ○ not started. Press a step and it opens in a frame where it stands: its status, what it waits on, what waits on it and its full text. **Explain simply** rewrites the step in plain words.
+- **Graph**: the plan as a road map, read top to bottom, for what a list does not show at a glance. Each phase is a band with its count; each step is a card beneath it. **NEXT** marks the steps that can be started now. Press a step: the steps it waits on are marked **FIRST**, the steps that wait on it **THEN**, and the rest fades. **−** and **+** resize the drawing.
+- **Raw**: the plan file exactly as it is written.
 
-### Away from the computer
+The plan is also written into the chat itself (`/plan-peek` prints it, `/plan-peek graph` draws it), so it works on a phone or another computer following the session, where the side panel may not be drawn.
 
-The plan is also written into the chat itself: `/plan-peek` prints it, `/plan-peek graph` draws it, and when Claude asks about a step, that step's card appears under the reply. So it works on a phone or another computer following the session, where the side panel may not be drawn.
-
-## Settings
-
-Open `/config` and look for planpeek.
-
-- **Language**: `en` or `tr`.
-- **Plan format**:
-  - `free` (default): plans are read however Claude writes them. Steps need a number of some kind: `PHASE 0`, `Step 3`, `A13`, `T-12`, as a heading, a list line or a table row.
-  - `structured`: planpeek also asks Claude to write plans one way (numbered phases, a checkbox line with an ID per step, a `Depends on:` line), which makes status and links reliable. You add no rules to your project.
-
-## How a plan is read
+## How a plan is found and read
 
 - **Where**: `docs/plans`, `plans`, `.claude/plans` and Markdown files named like a plan (`plan`, `roadmap`, `phase`…) in the project. A plan Claude writes during the session is picked up too. The newest of these with numbered steps opens first.
-- **Plans tab**: lists every plan found, in two groups. *This project* holds the project's own. *Elsewhere* holds plans in other project folders one level down and in Claude Code's own plan folder (`~/.claude/plans`); these are never opened unless you press one.
+- **Steps** need a number of some kind: `PHASE 0`, `Step 3`, `A13`, `T-12`, as a heading, a list line or a table row.
 - **Status**: `- [x]`, `- [ ]`, `- [~]`, ✅, 🚧, or a `Status: done` line.
 - **Links**: a line such as `Depends on: A12`, `Requires: A11`, `Blocked by: A9`.
 - A plan with no numbered steps still opens: the whole file is shown.
 
-## Limits
+## Settings
 
-- A terminal cannot draw pictures, so it lists the plan instead of drawing the graph.
-- Past 60 steps, the graph opens only the phase of the selected step.
-- **Explain simply** makes one small model call each time it is pressed.
-- The graph's pressable steps need Claude Code 2.1.353 or later.
-- In the Claude desktop app, after you press anything in the panel the mouse wheel stops scrolling it (seen in 2.1.353). Drag the scrollbar, or press Escape and the wheel works again. This comes from the app, not from planpeek.
+Open `/plugin`, pick planpeek and choose **Configure**.
 
-## Türkçe
+| Setting | Values | What it does |
+| --- | --- | --- |
+| **Language** | `en` (default), `tr` | The language of the panel. |
+| **Plan format** | `free` (default), `structured` | `free` reads plans however Claude writes them. `structured` also asks Claude to write plans one way (numbered phases, a checkbox line with an ID per step, a `Depends on:` line), which makes status and links reliable. You add no rules to your project. |
 
-planpeek, planı sohbetin yanında tutar. Claude “A13 maddesini uygulayayım mı?” diye sorduğunda panel planı açar ve A13'ü yerinde çerçeveyle gösterir: ne olduğu, durumu, önce bitmesi gerekenler ve onu bekleyenler.
+## Update and uninstall
 
-- **Kurulum:** yukarıdaki tek komut.
-- **Dil:** `/config` içinde planpeek > Language > `tr`.
-- **Görünümler:** panelin üstündeki düğmelerle **Liste**, **Grafik** ve **Ham metin** (plan dosyasının yazıldığı hâli) arasında geçilir.
-- **Planlar:** **Planlar** sekmesi bulunan plan dosyalarını başlığı, yolu ve ilerlemesiyle iki grupta listeler. **Bu proje**: projenin kendi planları. **Genel**: bir alt klasördeki başka projelerin planları ve Claude Code'un kendi plan klasörü (`~/.claude/plans`). Genel planlar siz basmadıkça açılmaz. Sohbette `/plan-peek planlar` listeler, `/plan-peek planlar 2` ikincisini açar.
-- **Komutlar:** `/plan-peek` (planın tamamı), `/plan-peek A13` (tek madde), `/plan-peek grafik` (çizim), `/plan-peek ham` (dosyanın yazıldığı hâli).
-- **Grafik:** yukarıdan aşağı okunan bir yol haritasıdır. Her faz bir bant, maddeler altında yapılış sırasıyla dizili kartlardır. **SIRADA** şimdi başlanabilecek maddeyi gösterir. Bir maddeye basınca onun beklediği maddeler **ÖNCE**, onu bekleyenler **SONRA** diye işaretlenir, gerisi soluklaşır; tekrar basınca kalkar. **−** ve **+** çizimi küçültür ve büyütür. Plan değiştikçe çizim de yenilenir.
-- **Başka cihazdan bakarken:** plan sohbetin içine de yazılır; Claude bir maddeyi sorduğunda maddenin kartı cevabın altında görünür.
-- **Plan biçimi:** `free` seçiliyken Claude'un yazdığı plan olduğu gibi okunur; `FAZ 0`, `Adım 3`, `A13` gibi numaralar ve `Bağımlı: A12`, `Durum: tamamlandı` gibi satırlar tanınır. `structured` seçiliyken planpeek Claude'dan planı sabit bir biçimde yazmasını ister.
-- **Bilinen sorun:** Claude masaüstü uygulamasında panelde bir şeye bastıktan sonra fare tekerleği paneli kaydırmaz. Kaydırma çubuğunu sürükleyin ya da Esc'e basın. Sorun uygulamadan kaynaklanır.
+A marketplace that is not Anthropic's own does not update by itself.
+
+```bash
+claude plugin marketplace update planpeek
+claude plugin update planpeek@planpeek
+```
+
+```bash
+claude plugin uninstall planpeek@planpeek
+claude plugin marketplace remove planpeek
+```
+
+Run `/reload-plugins` afterwards in a session that is open.
+
+## Troubleshooting
+
+- **`/plan-peek` is not offered.** Run `/reload-plugins`, and check `claude --version` is 2.1.353 or later.
+- **“No plan file was found.”** The project has no plan in the places listed above. Open the **Plans** tab to see what was found elsewhere, or have Claude write the plan to `docs/plans/`.
+- **“This plan has no numbered steps.”** The steps have no IDs. Set **Plan format** to `structured`, or number the steps.
+- **The mouse wheel stops scrolling the panel after a press** (Claude desktop app, seen in 2.1.353). Drag the scrollbar, or press Escape and the wheel works again. This comes from the app, not from planpeek.
+- **The graph is not drawn.** A terminal cannot draw it; use the desktop app or VS Code.
+
+## Privacy
+
+- planpeek **reads** Markdown plan files in your project and in `~/.claude/plans`. It writes no files and runs no programs.
+- It makes **no network calls of its own**. The one thing that leaves your computer: when you press **Explain simply**, the text of that step is sent to a small Claude model through your own Claude Code session, like any other message. Nothing is sent unless you press it.
+- A mod runs with your session's access. Before installing, you can see everything this one hooks and calls with `claude plugin validate`.
+
+## Development
+
+There is no build step: Claude Code loads the TypeScript as it is.
+
+```bash
+git clone https://github.com/melihguven98/planpeek
+cd planpeek
+```
+
+Run Claude Code with the mod loaded from the folder. It reloads by itself when you change a file:
+
+```bash
+claude --plugin-dir .
+```
+
+Check the manifest and what the module hooks, then run the tests:
+
+```bash
+claude plugin validate .
+```
+
+```bash
+claude plugin test .
+```
+
+Type-check, once Claude Code has loaded the mod at least once (it writes the types into `.claude-plugin/types/`):
+
+```bash
+npx -p typescript tsc -p .
+```
+
+Where things are:
+
+| File | What it holds |
+| --- | --- |
+| `.claude-plugin/plugin.json` | The manifest: name, version, the two settings. |
+| `hooks/plan.ts` | Reading a plan (steps, status, links) and drawing the road map. No engine calls: plain functions. |
+| `hooks/register.tsx` | Everything that touches Claude Code: finding plan files, the `/plan-peek` command, the panel, the cards. All panel text is in `WORDS`, in English and Turkish. |
+| `types/index.d.ts` | The shape of the values the mod keeps. |
+| `tests/plan.test.tsx` | The tests. |
+
+## Contributing
+
+Issues and pull requests are welcome.
+
+- Open an issue first for anything larger than a fix, so the idea can be talked over before code is written.
+- One change per pull request, with a test that fails without it.
+- `claude plugin test .` and `claude plugin validate .` pass.
+- New panel text goes into `WORDS` in both languages.
+- A change the user can see is described in both `README.md` and `README.tr.md`.
 
 ## License
 
-MIT
+[MIT](LICENSE)
