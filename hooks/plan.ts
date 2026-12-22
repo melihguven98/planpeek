@@ -115,6 +115,134 @@ const cellsOf = (line: string): string[] | null => {
   return row ? row[1]!.split('|').map(cell => cell.trim()) : null
 }
 
+const LIST_LINE = /^(?:[-*+]|\d+[.)])\s+(?:\[([ xX~\-/])\]\s+)?(.*)$/u
+
+/**
+ * A plan with no numbered steps, read by its shape: its sections are the
+ * phases and what each holds (smaller headings, else its list) the steps,
+ * numbered here as "2" and "2.3".
+ */
+const outline = (lines: readonly string[]): Item[] => {
+  type Head = { level: number; title: string; line: number }
+  const heads: Head[] = []
+  let isFenced = false
+  const fenced = lines.map(line => {
+    if (/^\s*(```|~~~)/.test(line)) {
+      isFenced = !isFenced
+
+      return true
+    }
+
+    return isFenced
+  })
+
+  lines.forEach((line, at) => {
+    const heading = fenced[at] ? null : line.match(/^(#{1,6})\s+(.*)$/u)
+
+    if (heading) {
+      heads.push({ level: heading[1]!.length, title: heading[2]!, line: at })
+    }
+  })
+
+  // A lone top heading is the plan's title, not a section of it.
+  const levels = [...new Set(heads.map(head => head.level))].sort((a, b) => a - b)
+  const top = levels.find(level => heads.filter(head => head.level === level).length > 1)
+
+  if (top === undefined) {
+    return []
+  }
+
+  // A heading's own number gives way to the one given here.
+  const named = (text: string, isHeading = false): { title: string; rest: string } => {
+    const whole = plain(isHeading ? text.replace(/^\d+[.)]\s+/u, '') : text)
+
+    return whole.length > 90 ? { title: `${whole.slice(0, 89)}…`, rest: whole } : { title: whole, rest: '' }
+  }
+  const textOf = (from: number, to: number): string => lines.slice(from, to).join('\n').trim()
+  const items: Item[] = []
+  const sections = heads.filter(head => head.level === top)
+
+  sections.forEach((section, at) => {
+    const end = sections[at + 1]?.line ?? lines.length
+    const id = String(at + 1)
+    const inner = heads.filter(head => head.line > section.line && head.line < end && head.level > top)
+    const sub = Math.min(...inner.map(head => head.level))
+    const subs = inner.filter(head => head.level === sub)
+    const steps: Item[] = []
+    let bodyEnd = end
+
+    if (subs.length > 0) {
+      bodyEnd = subs[0]!.line
+      subs.forEach((head, i) => {
+        const body = textOf(head.line + 1, subs[i + 1]?.line ?? end)
+
+        steps.push({
+          id: `${id}.${i + 1}`,
+          key: `${id}.${i + 1}`,
+          title: named(head.title, true).title,
+          status: statusIn(head.title, false) ?? statusIn(body.match(STATUS_LINE)?.[1] ?? '', true) ?? 'todo',
+          parent: id,
+          body,
+          deps: [],
+          refs: [],
+        })
+      })
+    } else {
+      for (let line = section.line + 1; line < end; line += 1) {
+        const listed = fenced[line] ? null : lines[line]!.match(LIST_LINE)
+
+        if (!listed) {
+          continue
+        }
+
+        let last = line + 1
+
+        // What is written under a list line, indented, belongs to it.
+        while (last < end && (lines[last]!.trim() === '' || /^\s+\S/u.test(lines[last]!))) {
+          last += 1
+        }
+
+        bodyEnd = Math.min(bodyEnd, line)
+
+        const { title, rest } = named(listed[2]!)
+
+        steps.push({
+          id: `${id}.${steps.length + 1}`,
+          key: `${id}.${steps.length + 1}`,
+          title,
+          status: (listed[1] ? BOX[listed[1]] : undefined) ?? statusIn(listed[2]!, false) ?? 'todo',
+          parent: id,
+          body: [rest, textOf(line + 1, last)].filter(Boolean).join('\n\n'),
+          deps: [],
+          refs: [],
+        })
+        line = last - 1
+      }
+    }
+
+    items.push({
+      id,
+      key: id,
+      title: named(section.title, true).title,
+      status:
+        steps.length === 0
+          ? (statusIn(section.title, false) ?? 'todo')
+          : steps.every(step => step.status === 'done')
+            ? 'done'
+            : steps.some(step => step.status !== 'todo')
+              ? 'doing'
+              : 'todo',
+      parent: null,
+      body: textOf(section.line + 1, bodyEnd),
+      deps: [],
+      refs: [],
+    })
+    items.push(...steps)
+  })
+
+  return items
+}
+
 export const parsePlan = (text: string): Item[] => {
   const lines = text.split(/\r?\n/)
   const drafts: Draft[] = []
@@ -273,6 +401,11 @@ export const parsePlan = (text: string): Item[] => {
     }
   })
 
+  // A plan whose steps carry no numbers is read by its headings instead.
+  if (items.length === 0) {
+    return outline(lines)
+  }
+
   // In a plan that has phases, a table outside them lists something else
   // (open decisions, risks), not steps.
   if (items.some(item => item.parent !== null)) {
@@ -385,6 +518,44 @@ const cut = (text: string, most: number): string =>
   text.length > most ? `${text.slice(0, most - 1)}…` : text
 
 /** The top-level item an item sits under, itself when it sits under none. */
+export type PhaseFacts = {
+  /** Which of the plan's phases this is, from 1, and of how many. */
+  at: number
+  of: number
+  /** The steps it holds, at any depth. */
+  steps: Item[]
+  /** Steps outside it that its own wait on. */
+  needs: Item[]
+  /** What waits on its steps, outside it: each by its own phase where it has one. */
+  opens: Item[]
+}
+
+/** What there is to know of a phase before starting it; null for a step. */
+export const phaseFacts = (item: Item, items: readonly Item[]): PhaseFacts | null => {
+  const within = (key: string): Item[] =>
+    items.filter(one => one.parent === key).flatMap(one => [one, ...within(one.key)])
+  const inside = within(item.key)
+
+  if (inside.length === 0) {
+    return null
+  }
+
+  const keys = new Set([item.key, ...inside.map(one => one.key)])
+  const phases = items.filter(one => one.parent === null && items.some(other => other.parent === one.key))
+  const needed = new Set([item, ...inside].flatMap(one => one.deps).filter(key => !keys.has(key)))
+  const opened = items
+    .filter(one => !keys.has(one.key) && one.deps.some(dep => keys.has(dep)))
+    .map(one => laneOf(one, items))
+
+  return {
+    at: phases.findIndex(one => one.key === item.key) + 1,
+    of: phases.length,
+    steps: inside.filter(one => !items.some(other => other.parent === one.key)),
+    needs: items.filter(one => needed.has(one.key)),
+    opens: [...new Set(opened)],
+  }
+}
+
 export const laneOf = (item: Item, items: readonly Item[]): Item => {
   let at = item
 

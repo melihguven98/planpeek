@@ -45,7 +45,7 @@ Paneli Türkçe yapmak için aşağıdaki [Ayarlar](#ayarlar) bölümüne bakın
 
 ## Kullanım
 
-Bir şey yapmanız gerekmez: Claude bir maddeyi sorduğunda panel kendiliğinden açılır; o maddenin kısa kartı sorunun üstünde ve cevabın altında görünür.
+Bir şey yapmanız gerekmez: Claude bir maddeyi sorduğunda panel kendiliğinden açılır; o maddenin kısa kartı sorunun üstünde ve cevabın altında görünür. Bütün bir faz sorulduğunda (“Faz 1'e başlayayım mı?”) kart kaçıncı faz olduğunu, ilerlemesini ve başlamaya hazır olup olmadığını söyler; panel kapsadığı her şeyi listeler.
 
 Kendiniz açmak için:
 
@@ -63,7 +63,7 @@ Kendiniz açmak için:
 Panelde dört sekme vardır.
 
 - **Planlar**: bulunan bütün plan dosyaları, iki grupta. **Bu proje**, projenin kendi planlarıdır. **Genel**, bir alt klasördeki başka projelerin planları ve Claude Code'un kendi plan klasörüdür (`~/.claude/plans`); siz basmadıkça açılmazlar. Her satırda planın başlığı, yolu ve ilerlemesi yazar.
-- **Liste**: plan, fazlar ve maddeler ağacı olarak. İşaretler: ✓ bitti, ◐ sürüyor, ○ başlanmadı. Bir maddeye basınca olduğu yerde çerçeve içinde açılır: durumu, neyi beklediği, onu neyin beklediği ve tam metni. **Sade anlat**, maddeyi sade bir dille yeniden yazar.
+- **Liste**: plan, fazlar ve maddeler ağacı olarak. İşaretler: ✓ bitti, ◐ sürüyor, ○ başlanmadı. Bir maddeye basınca olduğu yerde çerçeve içinde açılır: durumu, neyi beklediği, onu neyin beklediği ve tam metni. Bir faza basınca çerçeve kaçıncı faz olduğunu, ilerlemesini, başlamaya hazır olup olmadığını, kapsadığı maddeleri, faz dışında beklediklerini ve bitince neyin açılacağını gösterir. **Sade anlat**, maddeyi sade bir dille yeniden yazar.
 - **Grafik**: plan, yukarıdan aşağı okunan bir yol haritası olarak; listede bir bakışta görülmeyeni göstermek için. Her faz sayısıyla birlikte bir bant, her madde altında bir karttır. **SIRADA**, şimdi başlanabilecek maddeleri gösterir. Bir maddeye basınca beklediği maddeler **ÖNCE**, onu bekleyenler **SONRA** diye işaretlenir, gerisi soluklaşır. **−** ve **+** çizimi küçültür ve büyütür.
 - **Ham metin**: plan dosyasının yazıldığı hâli.
 
@@ -75,7 +75,7 @@ Plan sohbetin içine de yazılır (`/plan-peek` yazar, `/plan-peek grafik` çize
 - **Maddelerin** bir numarası olmalıdır: `FAZ 0`, `Adım 3`, `A13`, `T-12`; başlık, liste satırı ya da tablo satırı olarak.
 - **Durum**: `- [x]`, `- [ ]`, `- [~]`, ✅, 🚧, ya da `Durum: tamamlandı` satırı.
 - **Bağlantılar**: `Bağımlı: A12`, `Depends on: A12`, `Requires: A11`, `Blocked by: A9` gibi bir satır.
-- Numaralı maddesi olmayan plan da açılır: dosyanın tamamı gösterilir.
+- **Numaralı maddesi olmayan plan** başlıklarından okunur: her bölüm bir faz, altındaki küçük başlıklar (yoksa liste satırları) maddeler olur ve `1`, `1.1`, `1.2`… diye numaralanır. Dört sekme de bu planlarda çalışır. Hiç bölümü olmayan dosya da açılır: metnin tamamı gösterilir.
 
 ## Ayarlar
 

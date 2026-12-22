@@ -43,7 +43,7 @@ claude plugin install planpeek@planpeek
 
 ## Use
 
-You do not have to do anything: the panel opens by itself when Claude asks about a step, and a short card for that step appears above the question and under the reply.
+You do not have to do anything: the panel opens by itself when Claude asks about a step, and a short card for that step appears above the question and under the reply. Asked about a whole phase (“Shall I start Phase 1?”), the card says which phase it is, how far it is and whether it is ready to start; the panel lists everything it covers.
 
 To open it yourself:
 
@@ -61,7 +61,7 @@ To open it yourself:
 The panel has four tabs.
 
 - **Plans**: every plan file found, in two groups. *This project* holds the project's own plans. *Elsewhere* holds plans in other project folders one level down and in Claude Code's own plan folder (`~/.claude/plans`); these are never opened unless you press one. Each line shows the plan's title, its path and how far it is.
-- **List**: the plan as a tree of phases and steps. Marks: ✓ done, ◐ in progress, ○ not started. Press a step and it opens in a frame where it stands: its status, what it waits on, what waits on it and its full text. **Explain simply** rewrites the step in plain words.
+- **List**: the plan as a tree of phases and steps. Marks: ✓ done, ◐ in progress, ○ not started. Press a step and it opens in a frame where it stands: its status, what it waits on, what waits on it and its full text. Press a phase and the frame shows which phase it is, how far it is, whether it is ready to start, the steps it covers, what it waits on outside itself and what finishing it opens. **Explain simply** rewrites the step in plain words.
 - **Graph**: the plan as a road map, read top to bottom, for what a list does not show at a glance. Each phase is a band with its count; each step is a card beneath it. **NEXT** marks the steps that can be started now. Press a step: the steps it waits on are marked **FIRST**, the steps that wait on it **THEN**, and the rest fades. **−** and **+** resize the drawing.
 - **Raw**: the plan file exactly as it is written.
 
@@ -73,7 +73,7 @@ The plan is also written into the chat itself (`/plan-peek` prints it, `/plan-pe
 - **Steps** need a number of some kind: `PHASE 0`, `Step 3`, `A13`, `T-12`, as a heading, a list line or a table row.
 - **Status**: `- [x]`, `- [ ]`, `- [~]`, ✅, 🚧, or a `Status: done` line.
 - **Links**: a line such as `Depends on: A12`, `Requires: A11`, `Blocked by: A9`.
-- A plan with no numbered steps still opens: the whole file is shown.
+- **A plan with no numbered steps** is read by its headings: each section is a phase, and its smaller headings (or else its list lines) are the steps, numbered `1`, `1.1`, `1.2`… All four tabs work on it. A file with no sections at all still opens: the whole text is shown.
 
 ## Settings
 

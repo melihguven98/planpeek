@@ -248,6 +248,96 @@ test('the panel speaks Turkish when set to', { options: { language: 'tr' } }, as
   await ui.unmount()
 })
 
+test('a phase is said short under the reply and in full in the pane', async ($, on) => {
+  const opened: string[] = []
+  project(on)
+  on('ui.open', (_, e) => {
+    opened.push(e.id)
+
+    return { value: { isPlaced: true } }
+  })
+  on('turn.complete', () => ({ text: '' }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ended = await $.turn.complete({
+    answer: 'Hazırlık bitti.\n\nFAZ 1 için başlayayım mı?',
+    durationMs: 10,
+    isAborted: false,
+    turnId: 't1',
+    reason: 'answer',
+  })
+
+  expect(opened).toEqual(['plan'])
+  // Short: where it stands, how far it is, whether it can start. Not its steps.
+  expect(ended.text).toMatch(/\*\*FAZ 1 · /)
+  expect(ended.text).toMatch(/Phase \d of \d · \d+\/\d+ steps/)
+  expect(ended.text).toMatch(/Ready to start|Not ready yet/)
+  expect(ended.text).not.toContain('Panel arayüzü')
+
+  // Full: the pane's frame lists what the phase covers.
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await pane.find({ type: 'Text', text: /^What it covers/ })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /^Phase \d of \d/ })).toBeDefined()
+  expect(await pane.find({ key: 'go-A13' })).toBeDefined()
+  await pane.unmount()
+})
+
+test('a plan with no numbered steps is read by its headings, and keeps its tabs', async ($, on) => {
+  const LOOSE = [
+    '# Site revision',
+    '',
+    '## Context',
+    '',
+    'Why this is being done.',
+    '',
+    '## Cards',
+    '',
+    '- [x] Replace the first image',
+    '- [ ] Rename the second card',
+    '',
+    '## Footer',
+    '',
+    '### Logo',
+    '',
+    'Make it readable.',
+    '',
+    '### Links',
+    '',
+    'Check each one.',
+  ].join('\n')
+
+  expect(parsePlan(LOOSE).map(one => `${one.id} ${one.title} ${one.status} ${one.parent ?? '-'}`)).toEqual([
+    '1 Context todo -',
+    '2 Cards doing -',
+    '2.1 Replace the first image done 2',
+    '2.2 Rename the second card todo 2',
+    '3 Footer todo -',
+    '3.1 Logo todo 3',
+    '3.2 Links todo 3',
+  ])
+  // Prose with no sections is still no plan of steps.
+  expect(parsePlan('# Notes\n\nJust a paragraph.\n')).toEqual([])
+
+  on('command.register', () => ({ value: { command: 'plan-peek' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('fs.list', (_, e) => ({
+    value: String(e.path).endsWith('docs/plans')
+      ? [{ name: 'plan.md', kind: 'file' as const, size: 10, mtimeMs: 5, isLink: false }]
+      : [],
+  }))
+  on('fs.read', () => ({ value: LOOSE }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  for (const key of ['plans', 'list', 'view', 'raw']) {
+    expect(await ui.find({ key })).toBeDefined()
+  }
+  expect(await ui.find({ key: 'go-2.1' })).toBeDefined()
+  await ui.press({ key: 'view' })
+  expect((await ui.findAll({})).some(one => one.type === 'Svg')).toBe(true)
+  await ui.unmount()
+})
+
 test('the plans of the project are listed and a press opens one', async ($, on) => {
   const OTHER = '# Launch\n\n## PHASE 1 Prepare\n\n- [x] L1 Write the page\n- [ ] L2 Send it\n'
   on('command.register', () => ({ value: { command: 'plan-peek' } }))

@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
 import type { Item, PlanData, Status } from '../types'
-import { askedIn, idsIn, keyOf, parsePlan, planRoad, ROAD_WIDTH, stepsFirst } from './plan'
+import { askedIn, idsIn, keyOf, parsePlan, phaseFacts, planRoad, ROAD_WIDTH, stepsFirst } from './plan'
 
 const PANE = 'plan'
 
@@ -68,6 +68,12 @@ const WORDS = {
     open: 'Show in plan',
     waiting: (ids: string) => `Heads up: ${ids} should be finished first and is not done yet.`,
     before: 'Finish these first',
+    phaseAt: (at: number, of: number) => `Phase ${at} of ${of}`,
+    ready: 'Ready to start: nothing outside this phase holds it up.',
+    notReady: (ids: string) => `Not ready yet: ${ids} must be finished first.`,
+    covers: 'What it covers',
+    needsOutside: 'Waits on, outside this phase',
+    opens: 'Finishing it opens',
     after: 'Waiting on this',
     related: 'Other steps its text mentions',
     first: 'First',
@@ -125,6 +131,12 @@ const WORDS = {
     open: 'Planda göster',
     waiting: (ids: string) => `Dikkat: önce bitmesi gereken ${ids} henüz tamamlanmadı.`,
     before: 'Önce bunlar bitmeli',
+    phaseAt: (at: number, of: number) => `Faz sırası: ${at} / ${of}`,
+    ready: 'Başlamaya hazır: faz dışında beklediği bir şey yok.',
+    notReady: (ids: string) => `Henüz hazır değil: önce ${ids} bitmeli.`,
+    covers: 'Kapsadığı maddeler',
+    needsOutside: 'Faz dışında bekledikleri',
+    opens: 'Bitince açılanlar',
     after: 'Bunu bekleyenler',
     related: 'Metinde geçen diğer maddeler',
     first: 'Önce',
@@ -325,6 +337,22 @@ const cardText = (item: Item, items: readonly Item[], t: Words): string => {
   const before = items.filter(other => item.deps.includes(other.key))
   const after = items.filter(other => other.deps.includes(item.key))
   const waiting = before.filter(other => other.status !== 'done')
+  const phase = phaseFacts(item, items)
+
+  if (phase) {
+    // A phase is said short here: what it holds is in the pane.
+    const held = phase.needs.filter(one => one.status !== 'done')
+    const done = phase.steps.filter(one => one.status === 'done').length
+
+    return [
+      `**${item.id} · ${item.title}** — ${MARK[item.status]} ${t.status[item.status]}`,
+      [phase.at > 0 ? t.phaseAt(phase.at, phase.of) : '', t.steps(done, phase.steps.length)].filter(Boolean).join(' · '),
+      item.status === 'done' ? '' : held.length > 0 ? t.notReady(held.map(one => one.id).join(', ')) : t.ready,
+    ]
+      .filter(Boolean)
+      .map(line => `> ${line}`)
+      .join('\n>\n')
+  }
 
   return [
     `**${item.id} · ${item.title}** — ${MARK[item.status]} ${t.status[item.status]}`,
@@ -746,7 +774,7 @@ export const register: Register = (on, options) => {
             {tab('plans', 'plans', `${t.plans} (${files.length})`)}
             {tab('list', 'list', t.list)}
             {items.length > 0 && tab('graph', 'view', t.graph)}
-            {items.length > 0 && tab('raw', 'raw', t.raw)}
+            {tab('raw', 'raw', t.raw)}
           </Box>
           {isGraph && Svg !== null && (
             <Box gap="sm">
@@ -792,6 +820,16 @@ export const register: Register = (on, options) => {
           <Text dimColor>{t.found(all.length)}</Text>
           {group(t.ownPlans, all.filter(one => !shared.includes(one.path)))}
           {group(t.sharedPlans, all.filter(one => shared.includes(one.path)))}
+        </Box>
+      )
+    }
+
+    if (now === 'raw') {
+      // The plan file as it is written, unrendered.
+      return (
+        <Box flexDirection="column" gap="md">
+          {head}
+          <Code source={await $.fs.read(path).catch(() => t.unreadable)} language="markdown" />
         </Box>
       )
     }
@@ -845,6 +883,8 @@ export const register: Register = (on, options) => {
       const after = items.filter(other => other.deps.includes(one.key))
       const related = items.filter(other => one.refs.includes(other.key))
       const waiting = before.filter(other => other.status !== 'done')
+      const phase = phaseFacts(one, items)
+      const held = phase?.needs.filter(other => other.status !== 'done') ?? []
       const note = (await read($, notes))[one.key]
       const isBusy = (await read($, busy)) === one.key
 
@@ -864,7 +904,18 @@ export const register: Register = (on, options) => {
           <Text color={COLOR[one.status]}>
             {MARK[one.status]} {t.status[one.status]}
           </Text>
-          {waiting.length > 0 && one.status !== 'done' && (
+          {phase && (
+            <Text dimColor>
+              {phase.at > 0 ? `${t.phaseAt(phase.at, phase.of)} · ` : ''}
+              {t.steps(phase.steps.filter(other => other.status === 'done').length, phase.steps.length)}
+            </Text>
+          )}
+          {phase && one.status !== 'done' && (
+            <Text color={held.length > 0 ? 'warning' : 'success'}>
+              {held.length > 0 ? t.notReady(held.map(other => other.id).join(', ')) : t.ready}
+            </Text>
+          )}
+          {!phase && waiting.length > 0 && one.status !== 'done' && (
             <Text color="warning">{t.waiting(waiting.map(other => other.id).join(', '))}</Text>
           )}
           {note !== undefined && (
@@ -873,10 +924,14 @@ export const register: Register = (on, options) => {
               <Text>{note}</Text>
             </Box>
           )}
-          {links(t.before, before)}
-          {links(t.after, after)}
+          {phase && one.body !== '' && <Markdown text={one.body} />}
+          {phase && links(t.covers, phase.steps)}
+          {phase && links(t.needsOutside, phase.needs)}
+          {phase && links(t.opens, phase.opens)}
+          {!phase && links(t.before, before)}
+          {!phase && links(t.after, after)}
           {links(t.related, related)}
-          {one.body !== '' && <Markdown text={one.body} />}
+          {!phase && one.body !== '' && <Markdown text={one.body} />}
           <Box gap="sm">
             <Button
               key="explain"
@@ -900,21 +955,16 @@ export const register: Register = (on, options) => {
 
       for (const one of level) {
         rows.push(one.key === key ? await framed(one, depth) : row(one, depth))
-        rows.push(...(await tree(one.key, depth + 1)))
+
+        // A framed phase lists what it covers inside its frame.
+        if (one.key !== key || !items.some(other => other.parent === one.key)) {
+          rows.push(...(await tree(one.key, depth + 1)))
+        }
       }
 
       return rows
     }
 
-    if (now === 'raw') {
-      // The plan file as it is written, unrendered.
-      return (
-        <Box flexDirection="column" gap="md">
-          {head}
-          <Code source={await $.fs.read(path).catch(() => t.unreadable)} language="markdown" />
-        </Box>
-      )
-    }
 
     const whole = isGraph && Svg !== null ? planRoad(items, key, labels) : null
 
