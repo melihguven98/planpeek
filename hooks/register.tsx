@@ -697,30 +697,39 @@ export const register: Register = (on, options) => {
     const done = steps.filter(one => one.status === 'done').length
     const childrenOf = (parent: string): Item[] => items.filter(one => one.parent === parent)
 
-    const head = (
-      <Box justifyContent="space-between" alignItems="center" gap="sm">
-        <Box flexGrow={1} flexDirection="column">
-          {items.length > 0 && (
-            <Progress label={t.progress(done, steps.length)} value={done} max={steps.length} />
+    // The views as tabs: all of them stay in place, the open one is marked.
+    const tab = (to: 'list' | 'graph' | 'raw' | 'plans', key: string, label: string) => (
+      <Button key={key} plain label={label} onPress={() => setView($, to)}>
+        <Box paddingX={1}>
+          {now === to ? (
+            <Text bold underline color="suggestion">
+              {label}
+            </Text>
+          ) : (
+            <Text dimColor>{label}</Text>
           )}
         </Box>
-        {isGraph && Svg !== null && (
-          <Button key="smaller" label="−" onPress={() => update($, zoom, narrower)} />
-        )}
-        {isGraph && Svg !== null && (
-          <Button key="larger" label="+" onPress={() => update($, zoom, wider)} />
-        )}
-        {now !== 'list' && (items.length > 0 || now === 'plans') && (
-          <Button key="list" label={t.list} onPress={() => setView($, 'list')} />
-        )}
-        {now !== 'graph' && items.length > 0 && (
-          <Button key="view" label={t.graph} onPress={() => setView($, 'graph')} />
-        )}
-        {now !== 'raw' && items.length > 0 && (
-          <Button key="raw" label={t.raw} onPress={() => setView($, 'raw')} />
-        )}
-        {now !== 'plans' && (
-          <Button key="plans" label={`${t.plans} (${files.length})`} onPress={() => setView($, 'plans')} />
+      </Button>
+    )
+
+    const head = (
+      <Box flexDirection="column" gap="sm">
+        <Box justifyContent="space-between" alignItems="center" gap="sm">
+          <Box alignItems="center">
+            {tab('list', 'list', t.list)}
+            {items.length > 0 && tab('graph', 'view', t.graph)}
+            {items.length > 0 && tab('raw', 'raw', t.raw)}
+            {tab('plans', 'plans', `${t.plans} (${files.length})`)}
+          </Box>
+          {isGraph && Svg !== null && (
+            <Box gap="sm">
+              <Button key="smaller" label="−" onPress={() => update($, zoom, narrower)} />
+              <Button key="larger" label="+" onPress={() => update($, zoom, wider)} />
+            </Box>
+          )}
+        </Box>
+        {items.length > 0 && now !== 'plans' && (
+          <Progress label={t.progress(done, steps.length)} value={done} max={steps.length} />
         )}
       </Box>
     )

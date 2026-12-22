@@ -291,6 +291,10 @@ test('the plans of the project are listed and a press opens one', async ($, on) 
   expect(await ui.find({ key: 'go-L1' })).toBeUndefined()
   await ui.press({ key: 'plan-2' })
   expect(await ui.find({ key: 'go-A13' })).toBeDefined()
+  // The views are tabs: all four stay drawn whichever is open.
+  for (const key of ['list', 'view', 'raw', 'plans']) {
+    expect(await ui.find({ key })).toBeDefined()
+  }
   await ui.press({ key: 'plans' })
   await ui.press({ key: 'plan-1' })
   expect(await ui.find({ key: 'go-L1' })).toBeDefined()
