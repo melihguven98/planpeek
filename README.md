@@ -54,7 +54,8 @@ Open `/config` and look for planpeek.
 
 ## How a plan is read
 
-- **Where**: `docs/plans`, `plans`, `.claude/plans` and Markdown files named like a plan (`plan`, `roadmap`, `phase`…) in the project, and the same places one folder down, for a folder that holds several projects. A plan Claude writes during the session is picked up too. The newest plan with numbered steps opens first; **Plans** lists them all, each with its title, path and progress. Plans of other projects are never shown.
+- **Where**: `docs/plans`, `plans`, `.claude/plans` and Markdown files named like a plan (`plan`, `roadmap`, `phase`…) in the project. A plan Claude writes during the session is picked up too. The newest of these with numbered steps opens first.
+- **Plans tab**: lists every plan found, in two groups. *This project* holds the project's own. *Elsewhere* holds plans in other project folders one level down and in Claude Code's own plan folder (`~/.claude/plans`); these are never opened unless you press one.
 - **Status**: `- [x]`, `- [ ]`, `- [~]`, ✅, 🚧, or a `Status: done` line.
 - **Links**: a line such as `Depends on: A12`, `Requires: A11`, `Blocked by: A9`.
 - A plan with no numbered steps still opens: the whole file is shown.
@@ -74,7 +75,7 @@ planpeek, planı sohbetin yanında tutar. Claude “A13 maddesini uygulayayım m
 - **Kurulum:** yukarıdaki tek komut.
 - **Dil:** `/config` içinde planpeek > Language > `tr`.
 - **Görünümler:** panelin üstündeki düğmelerle **Liste**, **Grafik** ve **Ham metin** (plan dosyasının yazıldığı hâli) arasında geçilir.
-- **Planlar:** panelin üstündeki **Planlar** düğmesi projede bulunan bütün plan dosyalarını başlığı, yolu ve ilerlemesiyle listeler; birine basınca o plan açılır. Sohbette `/plan-peek planlar` listeler, `/plan-peek planlar 2` ikincisini açar. Alt klasörlerdeki projelerin planları da bulunur; başka projelerin planları gösterilmez.
+- **Planlar:** **Planlar** sekmesi bulunan plan dosyalarını başlığı, yolu ve ilerlemesiyle iki grupta listeler. **Bu proje**: projenin kendi planları. **Genel**: bir alt klasördeki başka projelerin planları ve Claude Code'un kendi plan klasörü (`~/.claude/plans`). Genel planlar siz basmadıkça açılmaz. Sohbette `/plan-peek planlar` listeler, `/plan-peek planlar 2` ikincisini açar.
 - **Komutlar:** `/plan-peek` (planın tamamı), `/plan-peek A13` (tek madde), `/plan-peek grafik` (çizim), `/plan-peek ham` (dosyanın yazıldığı hâli).
 - **Grafik:** yukarıdan aşağı okunan bir yol haritasıdır. Her faz bir bant, maddeler altında yapılış sırasıyla dizili kartlardır. **SIRADA** şimdi başlanabilecek maddeyi gösterir. Bir maddeye basınca onun beklediği maddeler **ÖNCE**, onu bekleyenler **SONRA** diye işaretlenir, gerisi soluklaşır; tekrar basınca kalkar. **−** ve **+** çizimi küçültür ve büyütür. Plan değiştikçe çizim de yenilenir.
 - **Başka cihazdan bakarken:** plan sohbetin içine de yazılır; Claude bir maddeyi sorduğunda maddenin kartı cevabın altında görünür.

@@ -19,8 +19,10 @@ export type Item = {
 export type PlanData = {
   path: string | null
   mtimeMs: number
-  /** Every plan file found, newest first. */
+  /** Every plan file found: the project's own first, then the shared ones, each newest first. */
   files: string[]
+  /** Those of `files` that are not the project's own: another project's folder, Claude's own plan folder. */
+  shared: string[]
   /** Plan files Claude wrote outside the usual folders. */
   extra: string[]
   items: Item[]

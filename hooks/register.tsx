@@ -6,8 +6,8 @@ import { askedIn, idsIn, keyOf, parsePlan, planRoad, ROAD_WIDTH, stepsFirst } fr
 
 const PANE = 'plan'
 
-const EMPTY: PlanData = { path: null, mtimeMs: 0, files: [], extra: [], items: [] }
-const plan = atom({ plugin: 'planpeek', key: 'plan' } as const, EMPTY, { shape: 'plan-1' })
+const EMPTY: PlanData = { path: null, mtimeMs: 0, files: [], shared: [], extra: [], items: [] }
+const plan = atom({ plugin: 'planpeek', key: 'plan' } as const, EMPTY, { shape: 'plan-2' })
 const selected = atom({ plugin: 'planpeek', key: 'selected' } as const, null)
 const view = atom({ plugin: 'planpeek', key: 'view' } as const, 'list')
 const pinned = atom({ plugin: 'planpeek', key: 'pinned' } as const, null)
@@ -49,11 +49,15 @@ const WORDS = {
     close: 'Close',
     raw: 'Raw',
     plans: 'Plans',
-    found: (count: number) => `${count} plan file${count === 1 ? '' : 's'} found in this project. Press one to open it.`,
+    found: (count: number) => `${count} plan file${count === 1 ? '' : 's'} found. Press one to open it.`,
     steps: (done: number, all: number) => `${done}/${all} steps`,
     noNumbers: 'no numbered steps',
     openNow: 'open now',
     plansTip: '_To open one: `/plan-peek plans 2`_',
+    ownPlans: 'This project',
+    sharedPlans: 'Elsewhere (other project folders, Claude\u2019s own plan folder)',
+    noneHere: 'none',
+    elsewhere: 'This project has no plan of its own. Plans found elsewhere: `/plan-peek plans`',
     smaller: 'Smaller',
     larger: 'Larger',
     graph: 'Graph',
@@ -102,11 +106,15 @@ const WORDS = {
     close: 'Kapat',
     raw: 'Ham metin',
     plans: 'Planlar',
-    found: (count: number) => `Bu projede ${count} plan dosyası bulundu. Açmak için birine basın.`,
+    found: (count: number) => `${count} plan dosyası bulundu. Açmak için birine basın.`,
     steps: (done: number, all: number) => `${done}/${all} madde`,
     noNumbers: 'numaralı madde yok',
     openNow: 'şu an açık',
     plansTip: '_Birini açmak için: `/plan-peek planlar 2`_',
+    ownPlans: 'Bu proje',
+    sharedPlans: 'Genel (başka proje klasörleri, Claude\u2019un kendi plan klasörü)',
+    noneHere: 'yok',
+    elsewhere: 'Bu projenin kendi planı yok. Başka yerde bulunan planlar: `/plan-peek planlar`',
     smaller: 'Küçült',
     larger: 'Büyüt',
     graph: 'Grafik',
@@ -225,12 +233,27 @@ const refresh = async ($: EngineInterface, written?: string): Promise<PlanData> 
     ]),
   )
 
-  found.push(...deeper.flat())
-
-  const byPath = new Map(found.map(one => [one.path, one]))
-  const files = [...byPath.values()].sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 30)
-  const order = [...files.filter(one => one.path === pin), ...files.filter(one => one.path !== pin)]
-  let next: PlanData = { path: null, mtimeMs: 0, files: files.map(one => one.path), extra, items: [] }
+  // Not the project's own: they are listed apart and never opened unasked.
+  const home = await $.env.get('HOME').catch(() => undefined)
+  const outside = [
+    ...deeper.flat(),
+    // Claude Code's own plan mode keeps its plans here, whatever the project.
+    ...(home ? await markdownIn($, `${home}/.claude/plans`, false, false) : []),
+  ]
+  const newest = (list: readonly Found[]): Found[] =>
+    [...new Map(list.map(one => [one.path, one])).values()].sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 30)
+  const own = newest(found)
+  const shared = newest(outside.filter(one => !own.some(other => other.path === one.path)))
+  const files = [...own, ...shared]
+  const order = [...files.filter(one => one.path === pin), ...own.filter(one => one.path !== pin)]
+  let next: PlanData = {
+    path: null,
+    mtimeMs: 0,
+    files: files.map(one => one.path),
+    shared: shared.map(one => one.path),
+    extra,
+    items: [],
+  }
 
   // The newest file that holds numbered items; a pinned one comes first.
   for (const one of order.slice(0, 8)) {
@@ -248,7 +271,7 @@ const refresh = async ($: EngineInterface, written?: string): Promise<PlanData> 
   }
 
   // No file has numbered items: the newest is still the plan to read.
-  if (next.path === null && order[0]) {
+  if (next.path === null && order[0] && (own.length > 0 || order[0].path === pin)) {
     next = { ...next, path: order[0].path, mtimeMs: order[0].mtimeMs }
   }
 
@@ -433,7 +456,7 @@ export const register: Register = (on, options) => {
   }
 
   on('command.run', { command: 'plan-peek' }, async ($, e) => {
-    const { items, path, files } = await refresh($)
+    const { items, path, files, shared } = await refresh($)
     const wanted = e.args.trim()
     const listed = PLANS.exec(wanted)
 
@@ -456,19 +479,22 @@ export const register: Register = (on, options) => {
         return { text: t.noPlan }
       }
 
+      const all = await summaries($, files)
+      const line = (one: Summary): string =>
+        `${files.indexOf(one.path) + 1}. **${one.title}** · \`${one.path}\` · ${one.total > 0 ? t.steps(one.done, one.total) : t.noNumbers}${one.path === path ? ` · ${t.openNow}` : ''}`
+      const group = (label: string, list: readonly Summary[]): string =>
+        `**${label}**\n${list.length > 0 ? list.map(line).join('\n') : `_${t.noneHere}_`}`
+
       return {
         text: [
           `**${t.plans}** · ${t.found(files.length)}`,
-          (await summaries($, files))
-            .map(
-              (one, at) =>
-                `${at + 1}. **${one.title}** · \`${one.path}\` · ${one.total > 0 ? t.steps(one.done, one.total) : t.noNumbers}${one.path === path ? ` · ${t.openNow}` : ''}`,
-            )
-            .join('\n'),
+          group(t.ownPlans, all.filter(one => !shared.includes(one.path))),
+          group(t.sharedPlans, all.filter(one => shared.includes(one.path))),
           t.plansTip,
         ].join('\n\n'),
       }
     }
+
     const isGraph = GRAPH.test(wanted)
     const isRaw = RAW.test(wanted)
     const key =
@@ -480,7 +506,7 @@ export const register: Register = (on, options) => {
     await show($, isGraph ? await read($, selected) : (key ?? null), t.title)
 
     if (path === null) {
-      return { text: t.noPlan }
+      return { text: files.length > 0 ? t.elsewhere : t.noPlan }
     }
 
     if (isRaw) {
@@ -676,9 +702,9 @@ export const register: Register = (on, options) => {
     const { Box, Button, Code, Markdown, Progress, Text } = $.ui.resolve(e)
     // A terminal draws no picture.
     const Svg = e.surface === 'terminal' ? null : $.ui.resolve(e).Svg
-    const { items, path, files } = await read($, plan)
+    const { items, path, files, shared } = await read($, plan)
 
-    if (path === null) {
+    if (path === null && files.length === 0) {
       return (
         <Box flexDirection="column" gap="md">
           <Text>{t.noPlan}</Text>
@@ -690,7 +716,8 @@ export const register: Register = (on, options) => {
 
     const key = await read($, selected)
     const item = items.find(one => one.key === key)
-    const now = await read($, view)
+    // With no plan of the project's own, the list of the others is what there is to show.
+    const now = path === null ? 'plans' : await read($, view)
     const isGraph = now === 'graph'
     const size = await read($, zoom)
     const steps = stepsOf(items)
@@ -734,29 +761,37 @@ export const register: Register = (on, options) => {
       </Box>
     )
 
-    if (now === 'plans') {
-      // Every plan file of the project, a press away.
+    if (now === 'plans' || path === null) {
+      // Every plan file found, a press away: the project's own, then the others.
       const all = await summaries($, files)
+      const group = (label: string, list: readonly Summary[]) => (
+        <Box flexDirection="column" gap="sm">
+          <Text bold>
+            {label} <Text dimColor>({list.length})</Text>
+          </Text>
+          {list.length === 0 && <Text dimColor>{t.noneHere}</Text>}
+          {list.map(one => (
+            <Button key={`plan-${files.indexOf(one.path) + 1}`} plain onPress={() => openPlan($, one.path)}>
+              <Text color={one.path === path ? 'suggestion' : undefined} bold>
+                {one.path === path ? '● ' : '○ '}
+                {one.title}
+              </Text>
+              <Text dimColor>
+                {'  '}
+                {one.path} · {one.total > 0 ? t.steps(one.done, one.total) : t.noNumbers}
+                {one.path === path ? ` · ${t.openNow}` : ''}
+              </Text>
+            </Button>
+          ))}
+        </Box>
+      )
 
       return (
         <Box flexDirection="column" gap="md">
           {head}
           <Text dimColor>{t.found(all.length)}</Text>
-          <Box flexDirection="column" gap="sm">
-            {all.map((one, at) => (
-              <Button key={`plan-${at + 1}`} plain onPress={() => openPlan($, one.path)}>
-                <Text color={one.path === path ? 'suggestion' : undefined} bold>
-                  {one.path === path ? '● ' : '○ '}
-                  {one.title}
-                </Text>
-                <Text dimColor>
-                  {'  '}
-                  {one.path} · {one.total > 0 ? t.steps(one.done, one.total) : t.noNumbers}
-                  {one.path === path ? ` · ${t.openNow}` : ''}
-                </Text>
-              </Button>
-            ))}
-          </Box>
+          {group(t.ownPlans, all.filter(one => !shared.includes(one.path)))}
+          {group(t.sharedPlans, all.filter(one => shared.includes(one.path)))}
         </Box>
       )
     }

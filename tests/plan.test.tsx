@@ -282,22 +282,26 @@ test('the plans of the project are listed and a press opens one', async ($, on) 
     presentation: { isFullscreen: false, columns: 80, isColorless: false },
   } as never)
   expect(listed.text).toContain('2 plan files found')
-  expect(listed.text).toContain('1. **Launch** · `shop/plans/launch.md` · 1/2 steps')
+  // The project's own plan and the one in another project's folder are listed apart.
+  expect(listed.text).toMatch(/\*\*This project\*\*\n1\. \*\*Proje Planı\*\* · `docs\/plans\/plan\.md`/)
+  expect(listed.text).toMatch(/\*\*Elsewhere[^\n]*\*\*\n2\. \*\*Launch\*\* · `shop\/plans\/launch\.md` · 1\/2 steps/)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await ui.find({ type: 'Text', text: /shop\/plans\/launch\.md/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /docs\/plans\/plan\.md/ })).toBeDefined()
-  // The newest plan is the one open; a press opens the other, as a list.
-  expect(await ui.find({ key: 'go-L1' })).toBeUndefined()
-  await ui.press({ key: 'plan-2' })
+  expect(await ui.find({ type: 'Text', text: /^This project/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Elsewhere/ })).toBeDefined()
+  // The project's own plan is the one open, though the other is newer; a press opens the other.
+  await ui.press({ key: 'list' })
   expect(await ui.find({ key: 'go-A13' })).toBeDefined()
+  await ui.press({ key: 'plans' })
+  await ui.press({ key: 'plan-2' })
+  expect(await ui.find({ key: 'go-L1' })).toBeDefined()
   // The views are tabs: all four stay drawn whichever is open.
   for (const key of ['list', 'view', 'raw', 'plans']) {
     expect(await ui.find({ key })).toBeDefined()
   }
   await ui.press({ key: 'plans' })
   await ui.press({ key: 'plan-1' })
-  expect(await ui.find({ key: 'go-L1' })).toBeDefined()
+  expect(await ui.find({ key: 'go-A13' })).toBeDefined()
   await ui.unmount()
 })
 
