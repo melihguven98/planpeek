@@ -743,10 +743,10 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column" gap="sm">
         <Box justifyContent="space-between" alignItems="center" gap="sm">
           <Box alignItems="center">
+            {tab('plans', 'plans', `${t.plans} (${files.length})`)}
             {tab('list', 'list', t.list)}
             {items.length > 0 && tab('graph', 'view', t.graph)}
             {items.length > 0 && tab('raw', 'raw', t.raw)}
-            {tab('plans', 'plans', `${t.plans} (${files.length})`)}
           </Box>
           {isGraph && Svg !== null && (
             <Box gap="sm">
