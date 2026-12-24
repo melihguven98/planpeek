@@ -167,6 +167,10 @@ Sorun bildirimleri ve değişiklik istekleri memnuniyetle karşılanır.
 - Panele eklenen her yazı `WORDS` içine iki dilde girsin.
 - Kullanıcının görebildiği bir değişiklik hem `README.md` hem `README.tr.md` içinde anlatılsın.
 
+## Yazar
+
+[Melih Güven](https://github.com/melihguven98) tarafından yapıldı ve sürdürülüyor. İlk yayın: Aralık 2026.
+
 ## Lisans
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026 Melih Güven. Kopyalar ve çatallar bu bildirimi korumak zorundadır.

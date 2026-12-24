@@ -2,7 +2,7 @@
   "name": "planpeek",
   "description": "planpeek: keep the plan beside the chat, with the step Claude asks about framed.",
   "owner": {
-    "name": "melihguven98"
+    "name": "Melih Güven"
   },
   "plugins": [
     {

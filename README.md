@@ -165,6 +165,10 @@ Issues and pull requests are welcome.
 - New panel text goes into `WORDS` in both languages.
 - A change the user can see is described in both `README.md` and `README.tr.md`.
 
+## Author
+
+Created and maintained by [Melih Güven](https://github.com/melihguven98). First published in December 2026.
+
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026 Melih Güven. Copies and forks must keep this notice.
