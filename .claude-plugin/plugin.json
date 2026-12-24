@@ -2,7 +2,13 @@
   "name": "planpeek",
   "version": "0.2.0",
   "description": "Keeps the plan beside the chat. When Claude asks about a step (A13, PHASE 0), the panel opens the plan with that step framed, its status and what it waits on, and draws the plan as a graph on request.",
+  "author": {
+    "name": "melihguven98",
+    "url": "https://github.com/melihguven98"
+  },
   "license": "MIT",
+  "homepage": "https://github.com/melihguven98/planpeek",
+  "repository": "https://github.com/melihguven98/planpeek",
   "types": "./types/index.d.ts",
   "userConfig": {
     "language": {
@@ -10,14 +16,20 @@
       "title": "Language",
       "description": "The language of the panel: en (English) or tr (Türkçe).",
       "default": "en",
-      "options": ["en", "tr"]
+      "options": [
+        "en",
+        "tr"
+      ]
     },
     "planFormat": {
       "type": "string",
       "title": "Plan format",
       "description": "free: read plans however Claude writes them. structured: also ask Claude to write plans with step IDs, checkboxes and 'Depends on' lines, for more reliable status and links.",
       "default": "free",
-      "options": ["free", "structured"]
+      "options": [
+        "free",
+        "structured"
+      ]
     }
   }
 }
