@@ -1,3 +1,5 @@
+<p align="center"><img src=".claude-plugin/icon.png" alt="planpeek" width="128"></p>
+
 # planpeek
 
 **English** | [Türkçe](README.tr.md)
