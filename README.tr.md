@@ -16,7 +16,7 @@ Planı sohbetin yanında tutan bir Claude Code modu. Claude “A13 maddesini uyg
 Bir Claude Code oturumunda şu iki satırı yazın:
 
 ```
-/plugin marketplace add melihguven98/planpeek
+/plugin marketplace add melihguvendev/planpeek
 ```
 
 ```
@@ -35,7 +35,7 @@ Bu kadar. Çalıştığını görmek için `/plan-peek` yazın.
 <summary>Terminalden kurmak isterseniz</summary>
 
 ```bash
-claude plugin marketplace add melihguven98/planpeek
+claude plugin marketplace add melihguvendev/planpeek
 claude plugin install planpeek@planpeek
 ```
 
@@ -121,7 +121,7 @@ Açık bir oturum varsa ardından `/reload-plugins` çalıştırın.
 Derleme adımı yoktur: Claude Code, TypeScript'i olduğu gibi yükler.
 
 ```bash
-git clone https://github.com/melihguven98/planpeek
+git clone https://github.com/melihguvendev/planpeek
 cd planpeek
 ```
 
@@ -169,7 +169,7 @@ Sorun bildirimleri ve değişiklik istekleri memnuniyetle karşılanır.
 
 ## Yazar
 
-[Melih Güven](https://github.com/melihguven98) tarafından yapıldı ve sürdürülüyor. İlk yayın: Aralık 2026.
+[Melih Güven](https://github.com/melihguvendev) tarafından yapıldı ve sürdürülüyor. İlk yayın: Aralık 2026.
 
 ## Lisans
 

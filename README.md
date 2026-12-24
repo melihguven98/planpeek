@@ -16,7 +16,7 @@ A Claude Code mod that keeps the plan beside the chat. When Claude asks “Shoul
 In a Claude Code session, type these two lines:
 
 ```
-/plugin marketplace add melihguven98/planpeek
+/plugin marketplace add melihguvendev/planpeek
 ```
 
 ```
@@ -35,7 +35,7 @@ That is all. Type `/plan-peek` to see it work.
 <summary>From a terminal instead</summary>
 
 ```bash
-claude plugin marketplace add melihguven98/planpeek
+claude plugin marketplace add melihguvendev/planpeek
 claude plugin install planpeek@planpeek
 ```
 
@@ -119,7 +119,7 @@ Run `/reload-plugins` afterwards in a session that is open.
 There is no build step: Claude Code loads the TypeScript as it is.
 
 ```bash
-git clone https://github.com/melihguven98/planpeek
+git clone https://github.com/melihguvendev/planpeek
 cd planpeek
 ```
 
@@ -167,7 +167,7 @@ Issues and pull requests are welcome.
 
 ## Author
 
-Created and maintained by [Melih Güven](https://github.com/melihguven98). First published in December 2026.
+Created and maintained by [Melih Güven](https://github.com/melihguvendev). First published in December 2026.
 
 ## License
 
