@@ -1,5 +1,13 @@
 {
   "name": "planpeek",
-  "owner": { "name": "melihguven98" },
-  "plugins": [{ "name": "planpeek", "source": "./" }]
+  "description": "planpeek: keep the plan beside the chat, with the step Claude asks about framed.",
+  "owner": {
+    "name": "melihguven98"
+  },
+  "plugins": [
+    {
+      "name": "planpeek",
+      "source": "./"
+    }
+  ]
 }
