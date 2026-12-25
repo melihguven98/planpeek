@@ -37,6 +37,16 @@ To switch to another plan: open **Plans** and press its title.
 - **Elsewhere** holds plans from other project folders and from Claude's own plan folder.
 - Each line shows how many steps are done. The plan you are viewing says **open now**.
 
+## Plain tab
+
+Use it to see the whole plan at a glance. At the top, one sentence says what the plan builds. Under it stand the phases, each with a few words on what it is for.
+
+- **To see a phase's steps:** press the phase. Each step is a line of a few words. The phase the plan has reached comes unfolded; press a phase again to fold it.
+- The lines are written by a small model the first time you open the tab. This takes a few seconds; they are then kept.
+- Ticking a step off writes nothing again. Only a step whose text changes gets a new line.
+- **To read a step's own text:** press its line. The text opens under it; press the line again to close it. **Open in the list** takes you to the step in the **List** tab, with its links and questions.
+- A line is a short reading, not the plan itself. Where it matters, check the step's own text.
+
 ## List tab
 
 To read a step: press its line. It opens in a frame, in its place in the plan.

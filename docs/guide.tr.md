@@ -37,6 +37,16 @@ Başka bir plana geçmek için **Planlar** sekmesini açın ve planın başlığ
 - **Genel**: başka proje klasörlerindeki ve Claude'un kendi plan klasöründeki planlar.
 - Her satırda kaç maddenin bittiği yazar. Baktığınız planın yanında **şu an açık** yazar.
 
+## Sade sekmesi
+
+Planın tamamını bir bakışta görmek içindir. En üstte, planın ne kurduğunu söyleyen tek cümle durur. Altında fazlar sıralanır; her birinin altında ne işe yaradığını anlatan birkaç kelime vardır.
+
+- **Bir fazın maddelerini görmek için** faza basın. Her madde birkaç kelimelik tek satırdır. Planın geldiği faz açık gelir; kapatmak için faza yeniden basın.
+- Satırları, sekmeyi ilk açtığınızda küçük bir model yazar. Birkaç saniye sürer; sonra saklanır.
+- Bir maddeyi işaretlemek hiçbir şeyi yeniden yazdırmaz. Yalnızca metni değişen madde yeni satır alır.
+- **Bir maddenin kendi metnini okumak için** satırına basın. Metin satırın altında açılır; yeniden basınca kapanır. **Listede aç** düğmesi, bağlantıları ve sorularıyla birlikte maddeyi **Liste** sekmesinde gösterir.
+- Satır kısa bir okumadır, planın kendisi değildir. Önemli yerde maddenin kendi metnine bakın.
+
 ## Liste sekmesi
 
 Bir maddeyi okumak için satırına basın. Plandaki yerinde, çerçeve içinde açılır.

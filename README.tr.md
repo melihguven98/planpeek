@@ -64,9 +64,10 @@ Plan dosyalarına yabancıysanız [kullanım rehberi](docs/guide.tr.md) her sekm
 
 ## Ne görürsünüz
 
-Panelde beş sekme vardır. Projede plan varken mesaj kutusunun üstündeki bir satır planın ne kadar ilerlediğini gösterir ve **Planı aç** düğmesini taşır; panel tek basış uzaktadır.
+Panelde altı sekme vardır. Projede plan varken mesaj kutusunun üstündeki bir satır planın ne kadar ilerlediğini gösterir ve **Planı aç** düğmesini taşır; panel tek basış uzaktadır.
 
 - **Planlar**: bulunan bütün plan dosyaları, iki grupta. **Bu proje**, projenin kendi planlarıdır. **Genel**, bir alt klasördeki başka projelerin planları ve Claude Code'un kendi plan klasörüdür (`~/.claude/plans`); siz basmadıkça açılmazlar. Her satırda planın başlığı, yolu ve ilerlemesi yazar.
+- **Sade**: plana bir bakışta. Planın ne kurduğunu söyleyen tek cümle, ardından fazlar; her birinin altında ne işe yaradığını anlatan birkaç kelime. Bir faza basınca maddeleri açılır, her madde birkaç kelimelik tek satırdır; planın geldiği faz açık gelir. Bir maddeye basınca kendi metni altında açılır. Satırları, sekmeyi ilk açtığınızda küçük bir model yazar; saklanır ve yalnızca metni değişen madde yeniden yazılır.
 - **Liste**: plan, fazlar ve maddeler ağacı olarak. İşaretler: ✓ bitti, ◐ sürüyor, ○ başlanmadı. Bir maddeye basınca olduğu yerde çerçeve içinde açılır: durumu, neyi beklediği, onu neyin beklediği ve tam metni. Bir faza basınca çerçeve kaçıncı faz olduğunu, ilerlemesini, başlamaya hazır olup olmadığını, kapsadığı maddeleri, faz dışında beklediklerini ve bitince neyin açılacağını gösterir. **Sade anlat**, maddeyi sade bir dille yeniden yazar. Altında üç hazır soru (**Neden gerekli?**, **Neyi bekliyor, neden?**, **Bitince ne değişir?**) ve kendi kısa sorunuzu yazacağınız bir alan vardır; cevaplar panelde kalır, konuşmaya eklenmez.
 - **Grafik**: planın çizimi; listede bir bakışta görülmeyeni göstermek için. **Odak** tek bir maddeyi ve çevresini gösterir: neyi beklediğini, hangi karara bağlı olduğunu ve o bitmeden nelerin başlayamayacağını; bir karta basınca o maddeye geçersiniz, mavi karta basınca tam metni açılır. **Metro** planın tamamını gösterir: her faz bir hat, her madde bir durak; bir durağa basınca neyi açtığını gösteren bir yol çizilir. **Yol** fazları ve maddeleri yukarıdan aşağı sıralar, şimdi başlanabilecek olanları işaretler. **Diğer** altında iki çizim daha vardır: **Duvar** ve **Çizelge**. **−** ve **+** çizimi küçültür ve büyütür.
 - **Ham metin**: plan dosyasının yazıldığı hâli.
@@ -119,7 +120,7 @@ Açık bir oturum varsa ardından `/reload-plugins` çalıştırın.
 ## Gizlilik
 
 - planpeek, projenizdeki ve `~/.claude/plans` içindeki Markdown plan dosyalarını **okur**. Dosya yazmaz, program çalıştırmaz.
-- **Kendi başına ağa çıkmaz.** Bilgisayarınızdan çıkan tek şey: **Sade anlat**'a ya da hazır sorulardan birine bastığınızda, ya da bir madde hakkında kendi sorunuzu gönderdiğinizde, o maddenin metni, bağlı olduğu maddelerin ve kararın başlıkları ve sorunuz, kendi Claude Code oturumunuz üzerinden küçük bir Claude modeline gönderilir; herhangi bir mesaj gibi. Basmadıkça ya da sormadıkça hiçbir şey gönderilmez.
+- **Kendi başına ağa çıkmaz.** Bilgisayarınızdan iki şey çıkar; ikisi de kendi Claude Code oturumunuz üzerinden küçük bir Claude modeline, herhangi bir mesaj gibi gider. **Sade** sekmesini açtığınızda plandaki maddelerin başlıkları ve her maddenin metninin ilk satırları, kısaltılmak üzere bir kez gönderilir. Ayrıca **Sade anlat**'a ya da hazır sorulardan birine bastığınızda, ya da bir madde hakkında kendi sorunuzu gönderdiğinizde, o maddenin metni, bağlı olduğu maddelerin ve kararın başlıkları ve sorunuz, kendi Claude Code oturumunuz üzerinden küçük bir Claude modeline gönderilir; herhangi bir mesaj gibi. Basmadıkça ya da sormadıkça hiçbir şey gönderilmez.
 - Bir mod, oturumunuzun erişimiyle çalışır. Kurmadan önce bu modun neye bağlandığını ve neyi çağırdığını `claude plugin validate` ile görebilirsiniz.
 
 ## Geliştirme

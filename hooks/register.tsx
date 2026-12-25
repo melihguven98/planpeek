@@ -24,6 +24,13 @@ const graph = atom({ plugin: 'planpeek', key: 'graph' } as const, 'focus')
 const trail = atom({ plugin: 'planpeek', key: 'trail' } as const, [])
 /** The phase whose steps the focus drawing lists to pick from. */
 const opened = atom({ plugin: 'planpeek', key: 'opened' } as const, null)
+/** The plan and its steps said short, by a mark of the text each was written from. */
+const plain = atom({ plugin: 'planpeek', key: 'plain' } as const, {})
+/** The phases unfolded in the plain tab; until one is pressed, the phase the plan has reached. */
+const folds = atom({ plugin: 'planpeek', key: 'folds' } as const, null)
+/** What `busy` holds while the short lines are being written, and the key of a failed writing. */
+const PLAIN = '*plain'
+const PLAIN_FAILED = '*failed'
 /** Whether the drawings kept behind the first three are offered. */
 const more = atom({ plugin: 'planpeek', key: 'more' } as const, false)
 const wider = (now: number): number => Math.min(560, now + 60)
@@ -98,6 +105,25 @@ const WORDS = {
       'You answer one short question about one step of a software project plan, for someone with no technical background. Write in English. ' +
       'At most four short sentences. Use only what the plan says below; where it does not say, say so plainly instead of guessing. ' +
       'Avoid jargon; where a term is needed, explain it in a few words. No headings or bullets.',
+    plain: 'Plain',
+    plainWriting: 'Writing the short version…',
+    plainFailed: 'The short version could not be written.',
+    plainMissing: (count: number) => `${count} ${count === 1 ? 'step has' : 'steps have'} no short line yet and ${count === 1 ? 'shows its' : 'show their'} own title.`,
+    plainAgain: 'Write them',
+    plainList: 'Open in the list',
+    plainOutline: 'The whole plan',
+    plainSteps: 'Steps to write a line for',
+    plainAsk: (wantsWhole: boolean): string =>
+      wantsWhole
+        ? 'Write the PLAN line first, then one line for each step above.'
+        : 'Write one line for each step above. No PLAN line.',
+    plainSystem:
+      'You say a software project plan short, for the developer who carries it out and wants its outline at a glance. Write in English. ' +
+      'Answer with one line per step you are asked about, as `KEY: line`, with the KEY exactly as given after ###. ' +
+      'A line is at most 8 words and says the one thing the step does, as a plain statement: no semicolons, no lists, no second clause. ' +
+      'Never name another step, a decision or a table by its number (no “per K2”, no “from the A1 table”), and leave out conditions, figures and how it is checked. ' +
+      'A step that holds other steps gets at most 10 words on what that part of the plan is for. ' +
+      'When asked for it, begin with one line `PLAN: ` of a single sentence, at most 20 words: what is built and the order of its parts. No other text.',
     open: 'Show in plan',
     waiting: (ids: string) => `Heads up: ${ids} should be finished first and is not done yet.`,
     before: 'Finish these first',
@@ -240,6 +266,25 @@ const WORDS = {
       'Bir yazılım projesi planının tek bir maddesi hakkında, teknik bilgisi olmayan birinin kısa sorusunu cevaplıyorsun. Türkçe yaz. ' +
       'En çok dört kısa cümle. Yalnızca aşağıda planın söylediklerini kullan; plan söylemiyorsa tahmin yürütme, bunu açıkça belirt. ' +
       'Terimlerden kaçın; gerekirse birkaç kelimeyle açıkla. Başlık ya da madde işareti kullanma.',
+    plain: 'Sade',
+    plainWriting: 'Sade hali yazılıyor…',
+    plainFailed: 'Sade hali şu an yazılamadı.',
+    plainMissing: (count: number) => `${count} maddenin sade satırı henüz yok; kendi başlığıyla görünüyor.`,
+    plainAgain: 'Yazdır',
+    plainList: 'Listede aç',
+    plainOutline: 'Planın tamamı',
+    plainSteps: 'Satırı yazılacak maddeler',
+    plainAsk: (wantsWhole: boolean): string =>
+      wantsWhole
+        ? 'Önce PLAN satırını, sonra yukarıdaki her madde için bir satır yaz.'
+        : 'Yukarıdaki her madde için bir satır yaz. PLAN satırı yazma.',
+    plainSystem:
+      'Bir yazılım projesinin planını, o işi yapacak ve ana hatlarını bir bakışta görmek isteyen geliştirici için kısaltıyorsun. Türkçe yaz. ' +
+      'Sorulan her madde için tek satır yaz: `ANAHTAR: satır`; ANAHTAR, ### işaretinden sonra verilenin aynısı olsun. ' +
+      'Satır en çok 8 kelimedir ve maddenin yaptığı tek işi düz bir cümleyle söyler: noktalı virgül yok, sıralama yok, ikinci yan cümle yok. ' +
+      'Başka bir maddeyi, kararı ya da tabloyu numarasıyla anma (“K2’ye göre”, “A1 tablosuna göre” yazma); koşulları, sayıları ve nasıl doğrulanacağını bırak. ' +
+      'İçinde başka maddeler bulunan bir madde için, planın o bölümünün ne işe yaradığını en çok 10 kelimeyle yaz. ' +
+      'İstendiğinde, ilk satır `PLAN: ` ile başlasın ve en çok 20 kelimelik tek cümle olsun: ne kuruluyor ve bölümleri hangi sırayla. Başka hiçbir şey yazma.',
     open: 'Planda göster',
     waiting: (ids: string) => `Dikkat: önce bitmesi gereken ${ids} henüz tamamlanmadı.`,
     before: 'Önce bunlar bitmeli',
@@ -670,6 +715,87 @@ const ask = async (
   await update($, busy, () => null)
 }
 
+/** A short mark of a text, to tell whether it has changed. */
+const markOf = (text: string): string => {
+  let mark = 5381
+
+  for (let at = 0; at < text.length; at++) {
+    mark = ((mark * 33) ^ text.charCodeAt(at)) >>> 0
+  }
+
+  return mark.toString(36)
+}
+
+/** Where the short line of a step is kept: under its key and a mark of its text. */
+const plainKey = (one: Item): string => `2:${one.key}:${markOf(`${one.title}\n${one.body}`)}`
+/** Where the short reading of the whole plan is kept. */
+const wholeKey = (items: readonly Item[]): string =>
+  `2*:${markOf(items.map(one => `${one.id} ${one.title}`).join('\n'))}`
+
+/**
+ * Asks a small model to say the plan and each of its steps short, thirty
+ * steps to a call, and keeps the lines. Only what has no line yet is asked
+ * for: a step ticked off costs nothing, a step rewritten costs its own line.
+ */
+const simplify = async ($: EngineInterface, t: Words): Promise<void> => {
+  const { items } = await read($, plan)
+  const had = await read($, plain)
+  const whole = wholeKey(items)
+  const missing = items.filter(one => had[plainKey(one)] === undefined)
+
+  if (items.length === 0 || (missing.length === 0 && had[whole] !== undefined) || (await read($, busy)) === PLAIN) {
+    return
+  }
+
+  await update($, busy, () => PLAIN)
+
+  const outline = items
+    .map(one => `${one.parent === null ? '' : '  '}${one.id} ${one.title}`)
+    .join('\n')
+    .slice(0, 6000)
+  const wrote: Record<string, string> = { [PLAIN_FAILED]: '' }
+
+  for (let at = 0; at === 0 || at < missing.length; at += 30) {
+    const part = missing.slice(at, at + 30)
+    const wantsWhole = at === 0 && had[whole] === undefined
+    const answer = await $.model
+      .complete({
+        model: 'haiku',
+        maxTokens: 400 + part.length * 90,
+        system: t.plainSystem,
+        prompt: [
+          `${t.plainOutline}:\n${outline}`,
+          part.length > 0
+            ? `${t.plainSteps}:\n${part.map(one => `### ${one.key}\n${one.id} — ${one.title}\n${one.body.slice(0, 700)}`).join('\n\n')}`
+            : '',
+          t.plainAsk(wantsWhole),
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+      })
+      .catch(() => null)
+
+    if (!answer?.isAnswered) {
+      wrote[PLAIN_FAILED] = '1'
+      break
+    }
+
+    for (const line of answer.text.split('\n')) {
+      const said = /^[\s>*-]*`?([^:`]+?)`?\s*:\s*(\S.*)$/u.exec(line)
+      const of = said && part.find(one => one.key === said[1]!.trim())
+
+      if (said && said[1]!.trim() === 'PLAN' && wantsWhole) {
+        wrote[whole] = said[2]!.trim()
+      } else if (said && of) {
+        wrote[plainKey(of)] = said[2]!.trim()
+      }
+    }
+  }
+
+  await update($, plain, all => ({ ...all, ...wrote }))
+  await update($, busy, () => null)
+}
+
 /**
  * Looks for a step in other plan files, in the order given, and opens the
  * first plan that holds it. Steps numbered here ("2.1"), not by the plan,
@@ -694,7 +820,7 @@ const findElsewhere = async (
 }
 
 /** Changes what the pane shows, from its top. */
-const setView = async ($: EngineInterface, to: 'list' | 'graph' | 'raw' | 'plans' | 'guide'): Promise<void> => {
+const setView = async ($: EngineInterface, to: 'plain' | 'list' | 'graph' | 'raw' | 'plans' | 'guide'): Promise<void> => {
   await update($, view, () => to)
 }
 
@@ -1017,6 +1143,8 @@ export const register: Register = (on, options) => {
       await read($, more),
       await read($, trail),
       await read($, opened),
+      await read($, plain),
+      await read($, folds),
       await read($, notes),
       await read($, answers),
       await read($, busy),
@@ -1068,8 +1196,20 @@ export const register: Register = (on, options) => {
     const childrenOf = (parent: string): Item[] => items.filter(one => one.parent === parent)
 
     // The views as tabs: all of them stay in place, the open one is marked.
-    const tab = (to: 'list' | 'graph' | 'raw' | 'plans' | 'guide', key: string, label: string) => (
-      <Button key={key} plain label={label} onPress={() => setView($, to)}>
+    const tab = (to: 'plain' | 'list' | 'graph' | 'raw' | 'plans' | 'guide', key: string, label: string) => (
+      <Button
+        key={key}
+        plain
+        label={label}
+        onPress={async () => {
+          await setView($, to)
+
+          // The short version writes itself when its tab is opened: apart from the press, which may not wait that long.
+          if (to === 'plain') {
+            $.clock.after(0, () => void simplify($, t))
+          }
+        }}
+      >
         <Box paddingX={1}>
           {now === to ? (
             <Text bold underline color="suggestion">
@@ -1087,6 +1227,7 @@ export const register: Register = (on, options) => {
         <Box justifyContent="space-between" alignItems="center" gap="sm">
           <Box alignItems="center">
             {tab('plans', 'plans', `${t.plans} (${files.length})`)}
+            {items.length > 0 && path !== null && tab('plain', 'plain', t.plain)}
             {tab('list', 'list', t.list)}
             {items.length > 0 && tab('graph', 'view', t.graph)}
             {path !== null && tab('raw', 'raw', t.raw)}
@@ -1110,6 +1251,129 @@ export const register: Register = (on, options) => {
         <Box flexDirection="column" gap="md">
           {head}
           {await guide()}
+        </Box>
+      )
+    }
+
+    if (now === 'plain' && path !== null && items.length > 0) {
+      // The plan said short: what it builds, then a line to a phase and to a step, each a press from its own text.
+      const had = await read($, plain)
+      const isWriting = (await read($, busy)) === PLAIN
+      const missing = items.filter(one => had[plainKey(one)] === undefined).length
+      const said = had[wholeKey(items)]
+      // The phase the plan has reached is the one unfolded until the person folds and unfolds for themself.
+      const reached = steps.find(one => one.status !== 'done') ?? steps[0]
+      const top = (one: Item | undefined): string[] => {
+        const parent = one && items.find(other => other.key === one.parent)
+
+        return parent ? [...top(parent), parent.key] : []
+      }
+      // The phase of the selected step is unfolded too: what is selected is never out of sight.
+      const unfolded = [...new Set([...((await read($, folds)) ?? top(reached)), ...top(item)])]
+      const short = (one: Item, depth: number): JSX.Element => {
+        const inside = childrenOf(one.key)
+        const line = had[plainKey(one)]
+
+        if (inside.length > 0) {
+          const isOpen = unfolded.includes(one.key)
+
+          return (
+            <Box key={`plain-at-${one.key}`} flexDirection="column" paddingLeft={depth * 2}>
+              <Button
+                key={`plain-${one.key}`}
+                plain
+                label={one.id}
+                onPress={() =>
+                  update($, folds, () => (isOpen ? unfolded.filter(other => other !== one.key) : [...unfolded, one.key]))
+                }
+              >
+                <Text>
+                  <Text dimColor>{isOpen ? '▾' : '▸'}</Text> <Text color={COLOR[one.status]}>{MARK[one.status]}</Text>{' '}
+                  <Text bold>
+                    {one.id} · {one.title}
+                  </Text>
+                  <Text dimColor>
+                    {'  '}
+                    {inside.filter(child => child.status === 'done').length}/{inside.length}
+                  </Text>
+                </Text>
+              </Button>
+              {line !== undefined && (
+                <Box paddingLeft={2}>
+                  <Text dimColor>{line}</Text>
+                </Box>
+              )}
+              {isOpen && inside.map(child => short(child, 1))}
+            </Box>
+          )
+        }
+
+        const press = (
+          <Button
+            key={`plain-${one.key}`}
+            plain
+            label={one.id}
+            onPress={() => update($, selected, was => (was === one.key ? null : one.key))}
+          >
+            {one.key === key ? (
+              <Text bold color="suggestion">
+                ➤ {one.id} · {line ?? one.title}
+              </Text>
+            ) : (
+              <Text>
+                <Text color={COLOR[one.status]}>{MARK[one.status]}</Text> <Text bold>{one.id}</Text>
+                {' · '}
+                {line ?? one.title}
+              </Text>
+            )}
+          </Button>
+        )
+
+        if (one.key !== key) {
+          return (
+            <Box key={`plain-at-${one.key}`} paddingLeft={depth * 2}>
+              {press}
+            </Box>
+          )
+        }
+
+        // The selected step in a frame, as the list frames it: its line, then its own words, the list a press away.
+        return (
+          <Box key={`plain-at-${one.key}`} paddingLeft={depth * 2}>
+            <Box key="plain-own" flexDirection="column" gap="xs" borderStyle="round" borderColor="suggestion" paddingX={1}>
+              {press}
+              <Box flexDirection="column" gap="xs">
+                {one.body !== '' ? <Markdown text={one.body} /> : <Text dimColor>{t.noText}</Text>}
+                <Box>
+                  <Button
+                    key="plain-list"
+                    label={t.plainList}
+                    onPress={async () => {
+                      await setView($, 'list')
+                      await $.ui.scroll({ to: { key: 'frame' }, in: PANE, block: 'start' }).catch(() => null)
+                    }}
+                  />
+                </Box>
+              </Box>
+            </Box>
+          </Box>
+        )
+      }
+
+      return (
+        <Box flexDirection="column" gap="md">
+          {head}
+          {isWriting && <Text dimColor>{t.plainWriting}</Text>}
+          {said !== undefined && <Text>{said}</Text>}
+          <Box flexDirection="column" gap="sm">
+            {items.filter(one => one.parent === null).map(one => short(one, 0))}
+          </Box>
+          {!isWriting && (missing > 0 || said === undefined) && (
+            <Box gap="sm" alignItems="center">
+              <Text dimColor>{had[PLAIN_FAILED] === '1' ? t.plainFailed : t.plainMissing(missing)}</Text>
+              <Button key="plain-again" label={t.plainAgain} onPress={() => void $.clock.after(0, () => void simplify($, t))} />
+            </Box>
+          )}
         </Box>
       )
     }

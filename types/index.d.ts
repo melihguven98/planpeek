@@ -45,7 +45,7 @@ declare module 'claude-code' {
     planpeek: {
       plan: Shaped<PlanData>
       selected: string | null
-      view: 'list' | 'graph' | 'raw' | 'plans' | 'guide'
+      view: 'plain' | 'list' | 'graph' | 'raw' | 'plans' | 'guide'
       pinned: string | null
       notes: Record<string, string>
       busy: string | null
@@ -60,6 +60,10 @@ declare module 'claude-code' {
       trail: string[]
       /** The phase whose steps the focus drawing lists to pick from. */
       opened: string | null
+      /** The plan and its steps said short, by a mark of the text each was written from. */
+      plain: Record<string, string>
+      /** The phases unfolded in the plain tab; null until one is pressed. */
+      folds: string[] | null
     }
   }
 }

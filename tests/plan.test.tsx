@@ -1,5 +1,5 @@
 import type { On } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 import { planFocus, planMetro, planSteps, planWall } from '../hooks/focus'
 import { askedIn, briefOf, idsIn, parseDecisions, parsePlan, planRoad } from '../hooks/plan'
@@ -864,5 +864,74 @@ test('the row above the prompt can be turned off', { options: { band: 'off' } },
 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
   expect(await ui.find({ key: 'band-open' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the plain tab writes itself once, a line to a step, and asks again only for what is missing', async ($, on) => {
+  project(on)
+  const clock = mock.clock(on)
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  const sent: { model: string; prompt: string }[] = []
+  on('model.complete', (_, e) => {
+    sent.push({ model: e.model, prompt: e.prompt })
+    // The first answer leaves one step out, as a model may.
+    const keys = [...e.prompt.matchAll(/^### (.+)$/gmu)].map(one => one[1]!).filter(key => sent.length > 1 || key !== 'A14')
+    const text = [e.prompt.includes('No PLAN line') ? '' : 'PLAN: Builds the panel, core first.', ...keys.map(key => `- \`${key}\`: short ${key}`)].join('\n')
+
+    return { value: { isAnswered: true, text, usage: { input_tokens: 1, output_tokens: 1 } } } as never
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // Opening the tab is what asks: one call for the whole plan, to the small model.
+  await ui.press({ key: 'plain' })
+  await clock.advance(0)
+  expect(sent.length).toBe(1)
+  expect(sent[0]!.model).toBe('haiku')
+  expect(sent[0]!.prompt).toContain('### A13\nA13 — Panel arayüzü')
+  expect(await ui.find({ type: 'Text', text: /^Builds the panel, core first\.$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /short A13/ })).toBeDefined()
+  // A phase keeps its title, with its line under it. Only the phase the plan has reached is unfolded.
+  expect(await ui.find({ type: 'Text', text: /^short FAZ1$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^short FAZ0$/ })).toBeDefined()
+  expect(await ui.find({ key: 'plain-A1' })).toBeUndefined()
+  await ui.press({ key: 'plain-FAZ0' })
+  expect(await ui.find({ key: 'plain-A1' })).toBeDefined()
+  expect(await ui.find({ key: 'plain-A13' })).toBeDefined()
+  await ui.press({ key: 'plain-FAZ0' })
+  expect(await ui.find({ key: 'plain-A1' })).toBeUndefined()
+  // The step left out shows its own title, and only it is asked for again.
+  expect(await ui.find({ type: 'Text', text: /1 step has no short line yet/ })).toBeDefined()
+  await ui.press({ key: 'plain-again' })
+  await clock.advance(0)
+  expect(sent.length).toBe(2)
+  expect(sent[1]!.prompt).toContain('### A14')
+  expect(sent[1]!.prompt).not.toContain('### A13')
+  expect(sent[1]!.prompt).toContain('No PLAN line')
+  expect(await ui.find({ type: 'Text', text: /short A14/ })).toBeDefined()
+  expect(await ui.find({ key: 'plain-again' })).toBeUndefined()
+  // Opened again, nothing is asked; a line is a press from the step's own text in the list.
+  await ui.press({ key: 'list' })
+  await ui.press({ key: 'plain' })
+  await clock.advance(0)
+  expect(sent.length).toBe(2)
+  // A line opens the step's own words under it and closes them again; the list is a press from there.
+  await ui.press({ key: 'plain-A13' })
+  expect(await ui.find({ key: 'plain' })).toBeDefined()
+  expect(await ui.find({ key: 'ask' })).toBeUndefined()
+  expect((await ui.findAll({})).some(one => one.type === 'Markdown' && String(one.props.text).includes('A2 ile kurulan CI'))).toBe(true)
+  // The selected step is marked and framed.
+  expect(await ui.find({ type: 'Text', text: /^➤ A13 · short A13$/ })).toBeDefined()
+  expect((await ui.find({ key: 'plain-own' }))?.props.borderStyle).toBe('round')
+  await ui.press({ key: 'plain-A13' })
+  expect(await ui.find({ key: 'plain-list' })).toBeUndefined()
+  await ui.press({ key: 'plain-A13' })
+  await ui.press({ key: 'plain-list' })
+  expect(await ui.find({ key: 'ask' })).toBeDefined()
+  // A step selected elsewhere is in sight here, its phase unfolded for it.
+  await ui.press({ key: 'go-A1' })
+  await ui.press({ key: 'plain' })
+  await clock.advance(0)
+  expect(await ui.find({ type: 'Text', text: /^➤ A1 · short A1$/ })).toBeDefined()
   await ui.unmount()
 })
