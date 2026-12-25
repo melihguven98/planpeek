@@ -868,7 +868,8 @@ test('the row above the prompt can be turned off', { options: { band: 'off' } },
 })
 
 test('the plain tab writes itself once, a line to a step, and asks again only for what is missing', async ($, on) => {
-  project(on)
+  let text = PLAN
+  project(on, () => text)
   const clock = mock.clock(on)
   on('ui.open', () => ({ value: { isPlaced: true } }))
   const sent: { model: string; prompt: string }[] = []
@@ -901,7 +902,7 @@ test('the plain tab writes itself once, a line to a step, and asks again only fo
   await ui.press({ key: 'plain-FAZ0' })
   expect(await ui.find({ key: 'plain-A1' })).toBeUndefined()
   // The step left out shows its own title, and only it is asked for again.
-  expect(await ui.find({ type: 'Text', text: /1 step has no short line yet/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /1 step is not summarized yet/ })).toBeDefined()
   await ui.press({ key: 'plain-again' })
   await clock.advance(0)
   expect(sent.length).toBe(2)
@@ -910,6 +911,8 @@ test('the plain tab writes itself once, a line to a step, and asks again only fo
   expect(sent[1]!.prompt).toContain('No PLAN line')
   expect(await ui.find({ type: 'Text', text: /short A14/ })).toBeDefined()
   expect(await ui.find({ key: 'plain-again' })).toBeUndefined()
+  // Written, it says so where the button stood.
+  expect(await ui.find({ type: 'Text', text: /^✓ Summarized$/ })).toBeDefined()
   // Opened again, nothing is asked; a line is a press from the step's own text in the list.
   await ui.press({ key: 'list' })
   await ui.press({ key: 'plain' })
@@ -933,5 +936,20 @@ test('the plain tab writes itself once, a line to a step, and asks again only fo
   await ui.press({ key: 'plain' })
   await clock.advance(0)
   expect(await ui.find({ type: 'Text', text: /^➤ A1 · short A1$/ })).toBeDefined()
+  // A step ticked off and given a note keeps its line: nothing falls back to its title, nothing is asked again.
+  text = PLAN.replace('- [ ] **A13**: Panel arayüzü', '- [x] **A13**: Panel arayüzü ✅\n  Bitti: panel kuruldu.')
+  expect(text).not.toBe(PLAN)
+  await $.command.run({
+    command: 'plan-peek',
+    args: '',
+    origin: { kind: 'human' },
+    presentation: { isFullscreen: false, columns: 80, isColorless: false },
+  } as never)
+  await ui.press({ key: 'list' })
+  await ui.press({ key: 'plain' })
+  await clock.advance(0)
+  expect(sent.length).toBe(2)
+  expect(await ui.find({ type: 'Text', text: /short A13/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^✓ Summarized$/ })).toBeDefined()
   await ui.unmount()
 })

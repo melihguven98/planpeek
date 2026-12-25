@@ -43,7 +43,8 @@ Use it to see the whole plan at a glance. At the top, one sentence says what the
 
 - **To see a phase's steps:** press the phase. Each step is a line of a few words. The phase the plan has reached comes unfolded; press a phase again to fold it.
 - The lines are written by a small model the first time you open the tab. This takes a few seconds; they are then kept.
-- Ticking a step off writes nothing again. Only a step whose text changes gets a new line.
+- Ticking a step off, or adding a note to it, writes nothing again. Only a step whose title changes gets a new line.
+- Under the tabs the tab says where it stands: **✓ Summarized** when every line is written, or a **Summarize** button when some steps have none yet.
 - **To read a step's own text:** press its line. The text opens under it; press the line again to close it. **Open in the list** takes you to the step in the **List** tab, with its links and questions.
 - A line is a short reading, not the plan itself. Where it matters, check the step's own text.
 

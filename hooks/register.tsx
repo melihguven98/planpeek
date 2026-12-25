@@ -108,8 +108,10 @@ const WORDS = {
     plain: 'Plain',
     plainWriting: 'Writing the short version…',
     plainFailed: 'The short version could not be written.',
-    plainMissing: (count: number) => `${count} ${count === 1 ? 'step has' : 'steps have'} no short line yet and ${count === 1 ? 'shows its' : 'show their'} own title.`,
-    plainAgain: 'Write them',
+    plainMissing: (count: number) =>
+      count === 0 ? 'Not summarized yet.' : `${count} ${count === 1 ? 'step is' : 'steps are'} not summarized yet and ${count === 1 ? 'shows its' : 'show their'} own title.`,
+    plainAgain: 'Summarize',
+    plainDone: '✓ Summarized',
     plainList: 'Open in the list',
     plainOutline: 'The whole plan',
     plainSteps: 'Steps to write a line for',
@@ -269,8 +271,10 @@ const WORDS = {
     plain: 'Sade',
     plainWriting: 'Sade hali yazılıyor…',
     plainFailed: 'Sade hali şu an yazılamadı.',
-    plainMissing: (count: number) => `${count} maddenin sade satırı henüz yok; kendi başlığıyla görünüyor.`,
-    plainAgain: 'Yazdır',
+    plainMissing: (count: number) =>
+      count === 0 ? 'Henüz özetlenmedi.' : `${count} madde henüz özetlenmedi; kendi başlığıyla görünüyor.`,
+    plainAgain: 'Özetle',
+    plainDone: '✓ Özetlendi',
     plainList: 'Listede aç',
     plainOutline: 'Planın tamamı',
     plainSteps: 'Satırı yazılacak maddeler',
@@ -726,16 +730,21 @@ const markOf = (text: string): string => {
   return mark.toString(36)
 }
 
-/** Where the short line of a step is kept: under its key and a mark of its text. */
-const plainKey = (one: Item): string => `2:${one.key}:${markOf(`${one.title}\n${one.body}`)}`
+/**
+ * Where the short line of a step is kept: under its key and a mark of its
+ * title, less the marks of how far it is. A step ticked off, or given a note
+ * on how it went, keeps its line; a step that says something else gets a new one.
+ */
+const plainKey = (one: Item): string =>
+  `3:${one.key}:${markOf(one.title.replace(/[✅✔☑🟢🚧🔄⏳🟡⬜🔲🔴~*_`\s]/gu, '').toLowerCase())}`
 /** Where the short reading of the whole plan is kept. */
 const wholeKey = (items: readonly Item[]): string =>
-  `2*:${markOf(items.map(one => `${one.id} ${one.title}`).join('\n'))}`
+  `3*:${markOf(items.map(one => `${one.id} ${one.title}`).join('\n'))}`
 
 /**
  * Asks a small model to say the plan and each of its steps short, thirty
  * steps to a call, and keeps the lines. Only what has no line yet is asked
- * for: a step ticked off costs nothing, a step rewritten costs its own line.
+ * for: a step ticked off costs nothing, a step retitled costs its own line.
  */
 const simplify = async ($: EngineInterface, t: Words): Promise<void> => {
   const { items } = await read($, plan)
@@ -1363,17 +1372,30 @@ export const register: Register = (on, options) => {
       return (
         <Box flexDirection="column" gap="md">
           {head}
-          {isWriting && <Text dimColor>{t.plainWriting}</Text>}
+          {/* Where the short version stands: being written, written, or with something left to write. */}
+          <Box gap="sm" alignItems="center">
+            {isWriting ? (
+              <Text dimColor>{t.plainWriting}</Text>
+            ) : missing > 0 || said === undefined ? (
+              <>
+                <Button
+                  key="plain-again"
+                  variant="primary"
+                  label={t.plainAgain}
+                  onPress={() => void $.clock.after(0, () => void simplify($, t))}
+                />
+                <Text dimColor>{had[PLAIN_FAILED] === '1' ? t.plainFailed : t.plainMissing(missing)}</Text>
+              </>
+            ) : (
+              <Text key="plain-done" dimColor>
+                {t.plainDone}
+              </Text>
+            )}
+          </Box>
           {said !== undefined && <Text>{said}</Text>}
           <Box flexDirection="column" gap="sm">
             {items.filter(one => one.parent === null).map(one => short(one, 0))}
           </Box>
-          {!isWriting && (missing > 0 || said === undefined) && (
-            <Box gap="sm" alignItems="center">
-              <Text dimColor>{had[PLAIN_FAILED] === '1' ? t.plainFailed : t.plainMissing(missing)}</Text>
-              <Button key="plain-again" label={t.plainAgain} onPress={() => void $.clock.after(0, () => void simplify($, t))} />
-            </Box>
-          )}
         </Box>
       )
     }
