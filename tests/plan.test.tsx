@@ -877,7 +877,7 @@ test('the plain tab writes itself once, a line to a step, and asks again only fo
     sent.push({ model: e.model, prompt: e.prompt })
     // The first answer leaves one step out, as a model may.
     const keys = [...e.prompt.matchAll(/^### (.+)$/gmu)].map(one => one[1]!).filter(key => sent.length > 1 || key !== 'A14')
-    const text = [e.prompt.includes('No PLAN line') ? '' : 'PLAN: Builds the panel, core first.', ...keys.map(key => `- \`${key}\`: short ${key}`)].join('\n')
+    const text = [e.prompt.includes('No PLAN line') ? '' : 'PLAN: Builds the panel, core first.', ...keys.map(key => `- \`${key}\`: short ${key}${key.startsWith('FAZ') ? '' : ` || more ${key}`}`)].join('\n')
 
     return { value: { isAnswered: true, text, usage: { input_tokens: 1, output_tokens: 1 } } } as never
   })
@@ -910,9 +910,12 @@ test('the plain tab writes itself once, a line to a step, and asks again only fo
   expect(sent[1]!.prompt).not.toContain('### A13')
   expect(sent[1]!.prompt).toContain('No PLAN line')
   expect(await ui.find({ type: 'Text', text: /short A14/ })).toBeDefined()
-  expect(await ui.find({ key: 'plain-again' })).toBeUndefined()
-  // Written, it says so where the button stood.
-  expect(await ui.find({ type: 'Text', text: /^✓ Summarized$/ })).toBeDefined()
+  // Written, the button stays and says so; pressed, it asks for nothing.
+  expect((await ui.find({ key: 'plain-again' }))?.props.label).toBe('✓ Summarized')
+  expect((await ui.find({ key: 'plain-again' }))?.props.dimColor).toBe(true)
+  await ui.press({ key: 'plain-again' })
+  await clock.advance(0)
+  expect(sent.length).toBe(2)
   // Opened again, nothing is asked; a line is a press from the step's own text in the list.
   await ui.press({ key: 'list' })
   await ui.press({ key: 'plain' })
@@ -922,7 +925,9 @@ test('the plain tab writes itself once, a line to a step, and asks again only fo
   await ui.press({ key: 'plain-A13' })
   expect(await ui.find({ key: 'plain' })).toBeDefined()
   expect(await ui.find({ key: 'ask' })).toBeUndefined()
-  expect((await ui.findAll({})).some(one => one.type === 'Markdown' && String(one.props.text).includes('A2 ile kurulan CI'))).toBe(true)
+  // What opens is the model's few sentences on the step, not the plan's own text.
+  expect(await ui.find({ type: 'Text', text: /^more A13$/ })).toBeDefined()
+  expect((await ui.findAll({})).some(one => one.type === 'Markdown')).toBe(false)
   // The selected step is marked and framed.
   expect(await ui.find({ type: 'Text', text: /^➤ A13 · short A13$/ })).toBeDefined()
   expect((await ui.find({ key: 'plain-own' }))?.props.borderStyle).toBe('round')
@@ -957,6 +962,51 @@ test('the plain tab writes itself once, a line to a step, and asks again only fo
   await clock.advance(0)
   expect(sent.length).toBe(2)
   expect(await ui.find({ type: 'Text', text: /short A13/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^✓ Summarized$/ })).toBeDefined()
+  expect((await ui.find({ key: 'plain-again' }))?.props.label).toBe('✓ Summarized')
+  await ui.unmount()
+})
+
+test('a writing that fails or was cut short does not leave the plain tab saying it goes on', async ($, on) => {
+  project(on)
+  const clock = mock.clock(on)
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('model.complete', () => {
+    throw new Error('no model')
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'plain' })
+  await clock.advance(0)
+  // The button is there to press again, and says why.
+  expect((await ui.find({ key: 'plain-again' }))?.props.label).toBe('Summarize')
+  expect(await ui.find({ type: 'Text', text: /could not be written/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the decisions a plan names are listed under the list and the plain tab, their steps a press away', async ($, on) => {
+  project(on, () => DECIDED)
+  mock.clock(on)
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('model.complete', () => ({ value: { isAnswered: false, text: '', usage: { input_tokens: 0, output_tokens: 0 } } }) as never)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /Decisions \(2\)$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^K2 · Yüzde$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Advised: \(b\) işleme göre al/ })).toBeDefined()
+  // A step it bears on is a press away, framed where it stands.
+  await ui.press({ key: 'decision-K2-B1' })
+  expect(await ui.find({ key: 'frame' })).toBeDefined()
+  await ui.press({ key: 'plain' })
+  expect(await ui.find({ type: 'Text', text: /^K1 · Sıra$/ })).toBeDefined()
+  // The heading folds them away and back, in both tabs at once.
+  await ui.press({ key: 'decisions-fold' })
+  expect(await ui.find({ type: 'Text', text: /^K1 · Sıra$/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /Decisions \(2\)$/ })).toBeDefined()
+  await ui.press({ key: 'list' })
+  expect(await ui.find({ type: 'Text', text: /^K1 · Sıra$/ })).toBeUndefined()
+  await ui.press({ key: 'decisions-fold' })
+  expect(await ui.find({ type: 'Text', text: /^K1 · Sıra$/ })).toBeDefined()
   await ui.unmount()
 })

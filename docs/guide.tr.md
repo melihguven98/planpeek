@@ -45,8 +45,9 @@ Planın tamamını bir bakışta görmek içindir. En üstte, planın ne kurduğ
 - Satırları, sekmeyi ilk açtığınızda küçük bir model yazar. Birkaç saniye sürer; sonra saklanır.
 - Bir maddeyi işaretlemek ya da altına not düşmek hiçbir şeyi yeniden yazdırmaz. Yalnızca başlığı değişen madde yeni satır alır.
 - Sekmelerin altında durumu yazar: bütün satırlar yazıldıysa **✓ Özetlendi**, satırı olmayan madde varsa **Özetle** düğmesi.
-- **Bir maddenin kendi metnini okumak için** satırına basın. Metin satırın altında açılır; yeniden basınca kapanır. **Listede aç** düğmesi, bağlantıları ve sorularıyla birlikte maddeyi **Liste** sekmesinde gösterir.
-- Satır kısa bir okumadır, planın kendisi değildir. Önemli yerde maddenin kendi metnine bakın.
+- **Bir madde hakkında biraz daha okumak için** satırına basın. Altında birkaç cümle açılır: madde ne yapıyor ve plan buna neden ihtiyaç duyuyor. Dayandığı madde ya da karar adıyla anılır, numarası parantez içinde durur; örneğin “işlem sırası kararı (K1)”. Yeniden basınca kapanır.
+- **Maddenin kendi metnini okumak için** **Listede aç** düğmesine basın. Madde, bağlantıları ve sorularıyla birlikte **Liste** sekmesinde açılır.
+- Satırlar ve açıklamalar küçük bir modelin kısa okumasıdır, planın kendisi değildir. Maddenin nasıl doğrulanacağını içermezler. Önemli yerde maddenin kendi metnini okuyun.
 
 ## Liste sekmesi
 
@@ -60,6 +61,10 @@ Bir maddeyi okumak için satırına basın. Plandaki yerinde, çerçeve içinde 
 Bir fazın bütününü görmek için faz satırına basın. Çerçevede kapsadığı maddeler ve başlamaya hazır olup olmadığı yazar.
 
 Çerçeveyi kapatmak için **Kapat**'a basın.
+
+### Kararlar
+
+Planda bir karar tablosu varsa (K1, K2 gibi satırlar), **Liste** ve **Sade** sekmelerinin en altında **Kararlar** başlığı çıkar. Her karar için konusu, planın önerisi ve etkilediği maddeler yazar. Etkilediği bir maddenin numarasına basınca o maddeye geçersiniz. Bir açıklamada “işlem sırası kararı (K1)” gibi bir gönderme görürseniz karşılığı buradadır.
 
 ## Grafik sekmesi
 

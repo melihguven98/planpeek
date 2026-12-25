@@ -64,6 +64,10 @@ declare module 'claude-code' {
       plain: Record<string, string>
       /** The phases unfolded in the plain tab; null until one is pressed. */
       folds: string[] | null
+      /** Counts up while the short lines are being written, to turn the mark on their button. */
+      beat: number
+      /** Whether the decisions under the list and the plain tab are folded away. */
+      shut: boolean
     }
   }
 }

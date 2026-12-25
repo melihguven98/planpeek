@@ -45,8 +45,9 @@ Use it to see the whole plan at a glance. At the top, one sentence says what the
 - The lines are written by a small model the first time you open the tab. This takes a few seconds; they are then kept.
 - Ticking a step off, or adding a note to it, writes nothing again. Only a step whose title changes gets a new line.
 - Under the tabs the tab says where it stands: **✓ Summarized** when every line is written, or a **Summarize** button when some steps have none yet.
-- **To read a step's own text:** press its line. The text opens under it; press the line again to close it. **Open in the list** takes you to the step in the **List** tab, with its links and questions.
-- A line is a short reading, not the plan itself. Where it matters, check the step's own text.
+- **To read more on a step:** press its line. A few sentences open under it: what the step does and why the plan needs it. A step or decision it leans on is said by name, with its number in brackets, as in “the order of operations decision (K1)”. Press the line again to close it.
+- **To read the step's own text:** press **Open in the list**. The step opens in the **List** tab, with its links and questions.
+- The lines and the sentences are a small model's short reading, not the plan itself. They leave out how a step is checked. Where it matters, read the step's own text.
 
 ## List tab
 
@@ -60,6 +61,10 @@ To read a step: press its line. It opens in a frame, in its place in the plan.
 To see a whole phase: press the phase line. The frame shows the steps it covers and whether it is ready to start.
 
 To close the frame: press **Close**.
+
+### Decisions
+
+If the plan has a table of decisions (rows such as K1, K2), a **Decisions** heading stands at the bottom of the **List** and **Plain** tabs. For each decision it gives what it is about, what the plan advises, and the steps it bears on. Press the number of a step to go there. When an explanation says something like “the order of operations decision (K1)”, this is where to find it.
 
 ## Graph tab
 
