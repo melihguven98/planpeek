@@ -1292,12 +1292,17 @@ export const register: Register = (on, options) => {
                 key={`plain-${one.key}`}
                 plain
                 label={one.id}
-                onPress={() =>
-                  update($, folds, () => (isOpen ? unfolded.filter(other => other !== one.key) : [...unfolded, one.key]))
-                }
+                onPress={async () => {
+                  // Folded, a phase takes the step selected inside it along: it would be unfolded for that step otherwise.
+                  if (isOpen && top(item).includes(one.key)) {
+                    await update($, selected, () => null)
+                  }
+
+                  await update($, folds, () => (isOpen ? unfolded.filter(other => other !== one.key) : [...unfolded, one.key]))
+                }}
               >
                 <Text>
-                  <Text dimColor>{isOpen ? '▾' : '▸'}</Text> <Text color={COLOR[one.status]}>{MARK[one.status]}</Text>{' '}
+                  <Text>{isOpen ? '▽' : '▷'}</Text> <Text color={COLOR[one.status]}>{MARK[one.status]}</Text>{' '}
                   <Text bold>
                     {one.id} · {one.title}
                   </Text>

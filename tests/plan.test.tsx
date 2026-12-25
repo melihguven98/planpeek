@@ -936,6 +936,13 @@ test('the plain tab writes itself once, a line to a step, and asks again only fo
   await ui.press({ key: 'plain' })
   await clock.advance(0)
   expect(await ui.find({ type: 'Text', text: /^➤ A1 · short A1$/ })).toBeDefined()
+  // Its phase folds at a press all the same, the selection with it, and unfolds with nothing selected.
+  await ui.press({ key: 'plain-FAZ0' })
+  expect(await ui.find({ key: 'plain-A1' })).toBeUndefined()
+  expect(await ui.find({ key: 'plain-own' })).toBeUndefined()
+  await ui.press({ key: 'plain-FAZ0' })
+  expect(await ui.find({ key: 'plain-A1' })).toBeDefined()
+  expect(await ui.find({ key: 'plain-own' })).toBeUndefined()
   // A step ticked off and given a note keeps its line: nothing falls back to its title, nothing is asked again.
   text = PLAN.replace('- [ ] **A13**: Panel arayüzü', '- [x] **A13**: Panel arayüzü ✅\n  Bitti: panel kuruldu.')
   expect(text).not.toBe(PLAN)
