@@ -118,8 +118,8 @@ test('the command writes the plan into the chat, the asked step on top', async (
   } as never)
 
   expect(ran.text).toContain('> **A13 · Panel arayüzü** — ○ Not started')
-  expect(ran.text).toContain('- ➤ ○ **A13** - Panel arayüzü ← A12, A11')
-  expect(ran.text).toContain('- ✓ **FAZ 0** - Hazırlık (2/2)')
+  expect(ran.text).toContain('- ➤ ○ **A13** · Panel arayüzü ← A12, A11')
+  expect(ran.text).toContain('- ✓ **FAZ 0** · Hazırlık (2/2)')
 })
 
 test('the whole plan is drawn a picture to an item, the asked step framed', () => {
