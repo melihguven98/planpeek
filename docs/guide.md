@@ -52,7 +52,7 @@ To close the frame: press **Close**.
 
 ## Graph tab
 
-The Graph tab draws the plan. Choose a drawing at the top: **Focus**, **Metro** or **Other**. The **−** and **+** buttons change its size.
+The Graph tab draws the plan. Choose a drawing at the top: **Focus**, **Metro**, **Road** or **Other**. The **−** and **+** buttons change its size.
 
 | Colour | Meaning |
 | --- | --- |
@@ -75,6 +75,7 @@ Use Focus to answer “can this step start, and what is held up until it is done
 Where to press:
 
 - **To move to another step:** press a card above or below, marked **go here ›**. That step becomes the blue card and the drawing changes around it.
+- **To jump to a step far off:** press a phase in the strip at the top; the numbers of its steps open, and you press the one you want. Press the phase again to close them.
 - **To return:** press the back button above the drawing, for example **‹ Back to B4**.
 - **To read the full text:** press the blue card, marked **open full text ›**. The step opens in the **List** tab.
 
@@ -89,7 +90,11 @@ Use Metro to answer “where does this step sit in the whole plan?” Each phase
 
 A card with the drawing says the same in words: what the stop waits on and which stops cannot be reached without it.
 
-### Other: three more drawings
+### Road: the plan top to bottom
+
+The phases and their steps run from top to bottom, with **NEXT** on what can start now. Press a step: **FIRST** marks what it waits on, **THEN** what waits on it; press it again to clear.
+
+### Other: two more drawings
 
 Press **Other** to show these. In each one, press a step to mark what is linked to it, and press it again to clear.
 
@@ -97,8 +102,6 @@ Press **Other** to show these. In each one, press a step to mark what is linked 
   Use it to see what cannot be built if one brick is missing.
 - **Timeline:** steps run from left to right by the earliest turn each can take, not by date.
   Use it to see which steps can go on side by side: they share a column.
-- **Road:** the phases and their steps from top to bottom, with **NEXT** on what can start now.
-  Press a step: **FIRST** marks what it waits on, **THEN** what waits on it.
 
 ## Raw tab
 

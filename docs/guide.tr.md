@@ -52,7 +52,7 @@ Bir fazın bütününü görmek için faz satırına basın. Çerçevede kapsad�
 
 ## Grafik sekmesi
 
-Grafik sekmesi planı çizer. Hangi çizimi istediğinizi üstten seçin: **Odak**, **Metro** ya da **Diğer**. **−** ve **+** düğmeleri çizimi küçültür ve büyütür.
+Grafik sekmesi planı çizer. Hangi çizimi istediğinizi üstten seçin: **Odak**, **Metro**, **Yol** ya da **Diğer**. **−** ve **+** düğmeleri çizimi küçültür ve büyütür.
 
 | Renk | Anlamı |
 | --- | --- |
@@ -75,6 +75,7 @@ Grafik sekmesi planı çizer. Hangi çizimi istediğinizi üstten seçin: **Odak
 Nereye basmalı:
 
 - **Başka bir maddeye geçmek için** üstteki ya da alttaki, **buna geç ›** yazan bir karta basın. O madde mavi kart olur, çizim onun çevresine göre değişir.
+- **Uzaktaki bir maddeye atlamak için** en üstteki faz şeridinde bir faza basın; o fazın madde numaraları açılır, istediğinize basın. Aynı faza yeniden basınca numaralar kapanır.
 - **Geri dönmek için** çizimin üstündeki düğmeye basın; örneğin **‹ B4 maddesine dön**.
 - **Tam metni okumak için** **tam metni aç ›** yazan mavi karta basın. Madde **Liste** sekmesinde açılır.
 
@@ -89,16 +90,18 @@ Nereye basmalı:
 
 Çizimle birlikte gelen kart aynı şeyi yazıyla da söyler: durağın neyi beklediğini ve o yapılmadan hangi duraklara geçilemeyeceğini.
 
-### Diğer: üç çizim daha
+### Yol: plan yukarıdan aşağı
 
-Bunları görmek için **Diğer**'e basın. Üçünde de bir maddeye basınca bağlantıları işaretlenir, yeniden basınca işaretler kalkar.
+Fazlar ve maddeler yukarıdan aşağı sıralanır, şimdi başlanabilecek olanlarda **SIRADA** yazar. Bir maddeye basınca bekledikleri **ÖNCE**, onu bekleyenler **SONRA** diye işaretlenir; yeniden basınca işaretler kalkar.
+
+### Diğer: iki çizim daha
+
+Bunları görmek için **Diğer**'e basın. İkisinde de bir maddeye basınca bağlantıları işaretlenir, yeniden basınca işaretler kalkar.
 
 - **Duvar:** her madde bir tuğladır, ilk faz en alttadır.
   Bir tuğla eksik kalırsa nelerin örülemeyeceğini gösterir.
 - **Çizelge:** maddeler, yapılabilecekleri en erken sıraya göre soldan sağa dizilir; tarih göstermez.
   Aynı sütundaki maddeler yan yana yürüyebilir.
-- **Yol:** fazlar ve maddeler yukarıdan aşağı sıralanır, şimdi başlanabilecek olanlarda **SIRADA** yazar.
-  Bir maddeye basınca bekledikleri **ÖNCE**, onu bekleyenler **SONRA** diye işaretlenir.
 
 ## Ham metin sekmesi
 

@@ -212,7 +212,8 @@ test('the graph is drawn where a surface can draw one', async ($, on) => {
   await desktop.press({ key: 'view' })
   expect((await desktop.findAll({})).some(one => one.type === 'Svg')).toBe(true)
   // The drawing can be made smaller and larger.
-  const widthNow = async () => (await desktop.findAll({})).find(one => one.type === 'Svg')?.props.width
+  const widthNow = async () =>
+    Math.max(...(await desktop.findAll({})).filter(one => one.type === 'Svg').map(one => Number(one.props.width)))
   expect(await widthNow()).toBe(300)
   await desktop.press({ key: 'smaller' })
   expect(await widthNow()).toBe(240)
@@ -231,6 +232,16 @@ test('the graph is drawn where a surface can draw one', async ($, on) => {
   await desktop.press({ key: 'near-back' })
   expect(await desktop.find({ key: 'near-focus-A12' })).toBeDefined()
   expect(await desktop.find({ key: 'near-back' })).toBeUndefined()
+  // A phase in the strip opens its steps to pick from: a step far off is two presses away, and there is a way back.
+  expect(await desktop.find({ key: 'near-pick-A1' })).toBeUndefined()
+  const phases = (await desktop.findAll({})).filter(one => String(one.key).startsWith('near-phase-'))
+  expect(phases.length).toBeGreaterThan(1)
+  await desktop.press({ key: String(phases[0]!.key) })
+  await desktop.press({ key: 'near-pick-A1' })
+  expect(await desktop.find({ key: 'near-focus-A1' })).toBeDefined()
+  expect(await desktop.find({ key: 'near-pick-A1' })).toBeUndefined()
+  expect((await desktop.find({ key: 'near-back' }))?.props.label).toBe('‹ Back to A12')
+  await desktop.press({ key: 'near-back' })
   await desktop.press({ key: 'near-after-A13' })
   // A press on the step itself opens its whole text in the list.
   await desktop.press({ key: 'near-focus-A13' })
@@ -238,8 +249,9 @@ test('the graph is drawn where a surface can draw one', async ($, on) => {
   expect(await desktop.find({ key: 'ask' })).toBeDefined()
   await desktop.press({ key: 'view' })
   // The wall is a brick to a step; a pressed brick is the one in question.
-  // Two drawings are offered up front; the rest stand behind a press.
+  // Three drawings are offered up front; the rest stand behind a press.
   expect(await desktop.find({ key: 'mode-metro' })).toBeDefined()
+  expect(await desktop.find({ key: 'mode-road' })).toBeDefined()
   expect(await desktop.find({ key: 'mode-wall' })).toBeUndefined()
   await desktop.press({ key: 'mode-more' })
   await desktop.press({ key: 'mode-wall' })
@@ -584,18 +596,25 @@ test('one step is drawn with what it waits on, its decision and what it opens', 
   }
   const asked = planFocus(items, parseDecisions(DECIDED, items), 'A2', words)!
 
-  expect(asked.parts.map(one => one.key)).toEqual(['strip', 'before-A1', 'decision-K2', 'focus-A2', 'after-B1', 'later-B2'])
+  expect(asked.parts.map(one => one.key)).toEqual(['before-A1', 'decision-K2', 'focus-A2', 'after-B1', 'later-B2'])
   // A neighbour is a press away; the decision and the step itself lead nowhere.
-  expect(asked.parts.map(one => one.press)).toEqual([null, 'A1', null, null, 'B1', 'B2'])
-  const self = asked.parts[3]!.source
+  expect(asked.parts.map(one => one.press)).toEqual(['A1', null, null, 'B1', 'B2'])
+  // The strip is a picture to a phase, each a press; an opened phase lists its steps to pick from.
+  expect(asked.strip.map(one => one.press)).toEqual(items.filter(one => one.parent === null).map(one => one.key))
+  expect(Math.round(asked.strip.reduce((sum, one) => sum + one.width, 0))).toBe(380)
+  expect(asked.picks).toEqual([])
+  const far = planFocus(items, parseDecisions(DECIDED, items), 'A2', words, asked.strip.at(-1)!.press)!
+  expect(far.picks.length).toBeGreaterThan(0)
+  expect(far.picks.every(one => one.parent === asked.strip.at(-1)!.press)).toBe(true)
+  const self = asked.parts[2]!.source
   expect(self).toContain('>ASKED<')
   // Each card says what a press on it does.
   expect(self).toContain('>open &gt;<')
-  expect(asked.parts[4]!.source).toContain('>go &gt;<')
-  expect(asked.parts[2]!.source).not.toContain('go &gt;')
+  expect(asked.parts[3]!.source).toContain('>go &gt;<')
+  expect(asked.parts[1]!.source).not.toContain('go &gt;')
   expect(self).toContain('In short: % tuşu çalışır hale gelir.')
   expect(self).toContain('>clear<')
-  expect(asked.parts[2]!.source).toContain('Advice: (b) işleme göre al')
+  expect(asked.parts[1]!.source).toContain('Advice: (b) işleme göre al')
 
   // With nothing asked it is the step the plan has reached; a phase is shown by its own.
   expect(planFocus(items, [], null, words)!.key).toBe('A2')

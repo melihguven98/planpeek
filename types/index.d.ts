@@ -54,10 +54,12 @@ declare module 'claude-code' {
       zoom: number
       /** Which drawing the graph tab shows. */
       graph: 'focus' | 'wall' | 'steps' | 'metro' | 'road'
-      /** Whether the drawings kept behind the first two are offered. */
+      /** Whether the drawings kept behind the first three are offered. */
       more: boolean
       /** The steps the focus drawing was moved away from, the last one last. */
       trail: string[]
+      /** The phase whose steps the focus drawing lists to pick from. */
+      opened: string | null
     }
   }
 }

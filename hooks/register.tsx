@@ -22,7 +22,9 @@ const zoom = atom({ plugin: 'planpeek', key: 'zoom' } as const, 300)
 const graph = atom({ plugin: 'planpeek', key: 'graph' } as const, 'focus')
 /** The steps the focus drawing was moved away from, the last one last. */
 const trail = atom({ plugin: 'planpeek', key: 'trail' } as const, [])
-/** Whether the drawings kept behind the first two are offered. */
+/** The phase whose steps the focus drawing lists to pick from. */
+const opened = atom({ plugin: 'planpeek', key: 'opened' } as const, null)
+/** Whether the drawings kept behind the first three are offered. */
 const more = atom({ plugin: 'planpeek', key: 'more' } as const, false)
 const wider = (now: number): number => Math.min(560, now + 60)
 const narrower = (now: number): number => Math.max(180, now - 60)
@@ -151,7 +153,7 @@ const WORDS = {
       then: 'After those:',
       decision: 'Decision:',
     },
-    focusHint: 'The blue card is the step you are looking at; above it what it waits on, below it what waits on it. Press a card above or below to move to that step, and “back” to return. Press the blue card to open its full text. With no step asked about, it shows the one the plan has reached.',
+    focusHint: 'The blue card is the step you are looking at; above it what it waits on, below it what waits on it. Press a card above or below to move to that step, and “back” to return. Press the blue card to open its full text. To jump further, press a phase in the strip at the top and pick one of its steps. With no step asked about, it shows the one the plan has reached.',
     back: (id: string) => `‹ Back to ${id}`,
     focusWords: {
       asked: 'NOW ASKED',
@@ -293,7 +295,7 @@ const WORDS = {
       then: 'Onların ardından:',
       decision: 'Karar:',
     },
-    focusHint: 'Mavi kart baktığın madde; üstünde beklediği, altında onu bekleyen maddeler durur. Üstteki ya da alttaki bir karta basınca o maddeye geçersin, “dön” ile geri gelirsin. Mavi karta basınca maddenin tam metni açılır. Sorulan bir madde yokken planın geldiği maddeyi gösterir.',
+    focusHint: 'Mavi kart baktığın madde; üstünde beklediği, altında onu bekleyen maddeler durur. Üstteki ya da alttaki bir karta basınca o maddeye geçersin, “dön” ile geri gelirsin. Mavi karta basınca maddenin tam metni açılır. Uzağa atlamak için en üstteki şeritte bir faza bas, açılan numaralardan maddeyi seç. Sorulan bir madde yokken planın geldiği maddeyi gösterir.',
     back: (id: string) => `‹ ${id} maddesine dön`,
     focusWords: {
       asked: 'ŞİMDİ SORULAN',
@@ -1014,6 +1016,7 @@ export const register: Register = (on, options) => {
       await read($, graph),
       await read($, more),
       await read($, trail),
+      await read($, opened),
       await read($, notes),
       await read($, answers),
       await read($, busy),
@@ -1314,10 +1317,10 @@ export const register: Register = (on, options) => {
 
     const mode = await read($, graph)
     // One of the drawings behind stays in sight while it is the one shown.
-    const isMore = (await read($, more)) || (mode !== 'focus' && mode !== 'metro')
+    const isMore = (await read($, more)) || (mode !== 'focus' && mode !== 'metro' && mode !== 'road')
     const whole = isGraph && Svg !== null ? planRoad(items, key, labels) : null
     const near =
-      whole !== null && mode === 'focus' ? planFocus(items, decisions, key, { ...t.focusWords, status: t.status }) : null
+      whole !== null && mode === 'focus' ? planFocus(items, decisions, key, { ...t.focusWords, status: t.status }, await read($, opened)) : null
     const wall = whole !== null && mode === 'wall' ? planWall(items, decisions, key, t.wallWords) : null
     const chart = whole !== null && mode === 'steps' ? planSteps(items, decisions, key, t.chartWords) : null
     const metro = whole !== null && mode === 'metro' ? planMetro(items, decisions, key, t.metroWords) : null
@@ -1356,6 +1359,7 @@ export const register: Register = (on, options) => {
           <Box alignItems="center">
             {kind('focus', t.focus)}
             {kind('metro', t.metro)}
+            {kind('road', t.road)}
             <Button key="mode-more" plain label={t.more} onPress={() => update($, more, was => !was)}>
               <Box paddingX={1}>
                 <Text dimColor>{`${isMore ? '▾' : '▸'} ${t.more}`}</Text>
@@ -1363,7 +1367,6 @@ export const register: Register = (on, options) => {
             </Button>
             {isMore && kind('wall', t.wall)}
             {isMore && kind('steps', t.chart)}
-            {isMore && kind('road', t.road)}
           </Box>
           {near !== null && cameFrom !== undefined && (
             <Box>
@@ -1375,6 +1378,41 @@ export const register: Register = (on, options) => {
                   await update($, selected, () => cameFrom.key)
                 }}
               />
+            </Box>
+          )}
+          {near !== null && near.strip.length > 0 && (
+            <Box flexDirection="column" gap="xs">
+              <Box>
+                {near.strip.map(one => (
+                  <Button
+                    key={`near-${one.key}`}
+                    plain
+                    label={one.label}
+                    onPress={() => update($, opened, was => (was === one.press ? null : one.press))}
+                  >
+                    {picture(one)}
+                  </Button>
+                ))}
+              </Box>
+              {near.picks.length > 0 && (
+                <Box gap="xs" flexWrap="wrap" alignItems="center">
+                  {near.picks.map(one => (
+                    <Button
+                      key={`near-pick-${one.key}`}
+                      label={one.key === near.key ? `● ${one.id}` : one.id}
+                      variant={one.key === near.key ? 'primary' : undefined}
+                      onPress={async () => {
+                        if (one.key !== near.key) {
+                          await update($, trail, was => [...was, near.key].slice(-20))
+                          await update($, selected, () => one.key)
+                        }
+
+                        await update($, opened, () => null)
+                      }}
+                    />
+                  ))}
+                </Box>
+              )}
             </Box>
           )}
           <Box flexDirection="column" alignItems="flex-start">

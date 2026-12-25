@@ -236,7 +236,9 @@ export const planFocus = (
   decisions: readonly Decision[],
   framed: string | null,
   t: FocusLabels,
-): { parts: FocusPart[]; alt: string; key: string } | null => {
+  /** The phase whose steps are listed to pick from, if one is. */
+  opened: string | null = null,
+): { strip: WallPart[]; picks: Item[]; parts: FocusPart[]; alt: string; key: string } | null => {
   const near = around(items, framed)
 
   if (near === null) {
@@ -251,14 +253,16 @@ export const planFocus = (
   const phases = items.filter(item => item.parent === null && items.some(other => other.parent === item.key))
   const phase = byKey.get(lane.get(focus.key)!)!
 
-  // How far the plan is: a bar to a phase, a tick to a step.
-  if (phases.length > 1) {
-    const each = (W - 4) / phases.length
-    const drawn: string[] = []
+  // How far the plan is: a bar to a phase, a tick to a step. A phase is a picture of its own, to be pressed.
+  const strip: WallPart[] = []
 
-    phases.forEach((one, at) => {
+  if (phases.length > 1) {
+    const each = W / phases.length
+
+    phases.forEach(one => {
+      const drawn: string[] = []
       const own = steps.filter(step => lane.get(step.key) === one.key)
-      const x = 2 + at * each
+      const x = 2
       const tick = (each - 8 - (own.length - 1) * 2) / Math.max(1, own.length)
       const isHere = one.key === phase.key
 
@@ -274,13 +278,20 @@ export const planFocus = (
       if (isHere) {
         drawn.push(`<text x="${x.toFixed(1)}" y="41" font-size="10.5" fill="${BLUE}">${escape(cut(t.here, Math.max(4, Math.floor(each / 5.6))))}</text>`)
       }
-    })
-    parts.push({
-      key: 'strip',
-      press: null,
-      label: phases.map(one => one.id).join(', '),
-      height: 50,
-      source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 50" width="${W}" height="50" preserveAspectRatio="none" font-family="system-ui, sans-serif">${drawn.join('')}</svg>`,
+
+      // The phase whose steps are listed is underlined.
+      if (one.key === opened) {
+        drawn.push(`<rect x="${x}" y="46" width="${(each - 8).toFixed(1)}" height="2" rx="1" fill="${INK}"/>`)
+      }
+
+      strip.push({
+        key: `phase-${one.key}`,
+        press: one.key,
+        label: `${one.id} ${one.title}`,
+        height: 50,
+        width: each,
+        source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${each.toFixed(1)} 50" width="${each.toFixed(1)}" height="50" preserveAspectRatio="none" font-family="system-ui, sans-serif">${drawn.join('')}</svg>`,
+      })
     })
   }
 
@@ -374,6 +385,8 @@ export const planFocus = (
   }
 
   return {
+    strip,
+    picks: opened === null ? [] : steps.filter(step => lane.get(step.key) === opened),
     parts,
     key: focus.key,
     alt: `${focus.id}: ${[...before, ...after].map(one => one.id).join(', ')}`,
