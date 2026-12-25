@@ -1,20 +1,29 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
-import type { Item, PlanData, Status } from '../types'
-import { askedIn, idsIn, keyOf, parsePlan, phaseFacts, planRoad, ROAD_WIDTH, stepsFirst } from './plan'
+import type { Decision, Item, PlanData, Status } from '../types'
+import { planFocus, planMetro, planSteps, planWall } from './focus'
+import { askedIn, idsIn, keyOf, parseDecisions, parsePlan, phaseFacts, planRoad, ROAD_WIDTH, stepsFirst } from './plan'
 
 const PANE = 'plan'
 
-const EMPTY: PlanData = { path: null, mtimeMs: 0, files: [], shared: [], extra: [], items: [] }
-const plan = atom({ plugin: 'planpeek', key: 'plan' } as const, EMPTY, { shape: 'plan-2' })
+const EMPTY: PlanData = { path: null, mtimeMs: 0, files: [], shared: [], extra: [], items: [], decisions: [] }
+const plan = atom({ plugin: 'planpeek', key: 'plan' } as const, EMPTY, { shape: 'plan-3' })
 const selected = atom({ plugin: 'planpeek', key: 'selected' } as const, null)
 const view = atom({ plugin: 'planpeek', key: 'view' } as const, 'list')
 const pinned = atom({ plugin: 'planpeek', key: 'pinned' } as const, null)
 const notes = atom({ plugin: 'planpeek', key: 'notes' } as const, {})
 const busy = atom({ plugin: 'planpeek', key: 'busy' } as const, null)
+/** What was asked about each step and what was answered, by the step's key. */
+const answers = atom({ plugin: 'planpeek', key: 'answers' } as const, {})
 /** How wide the drawing is, in pixels. */
 const zoom = atom({ plugin: 'planpeek', key: 'zoom' } as const, 300)
+/** Which drawing the graph tab shows: one step and what stands around it, or the whole road. */
+const graph = atom({ plugin: 'planpeek', key: 'graph' } as const, 'focus')
+/** The steps the focus drawing was moved away from, the last one last. */
+const trail = atom({ plugin: 'planpeek', key: 'trail' } as const, [])
+/** Whether the drawings kept behind the first two are offered. */
+const more = atom({ plugin: 'planpeek', key: 'more' } as const, false)
 const wider = (now: number): number => Math.min(560, now + 60)
 const narrower = (now: number): number => Math.max(180, now - 60)
 
@@ -48,6 +57,13 @@ const WORDS = {
     list: 'List',
     close: 'Close',
     raw: 'Raw',
+    bandOpen: 'Open plan',
+    bandSaid: (done: number, all: number, next: string | undefined) =>
+      `Plan · ${done}/${all} done${next ? ` · next ${next}` : ''}`,
+    guide: 'Guide',
+    guideFile: 'docs/guide.md',
+    guideMissing: 'The guide could not be read. It is also in the README of the project.',
+    guideOpened: 'The guide is open in the panel, under the **Guide** tab.',
     plans: 'Plans',
     found: (count: number) => `${count} plan file${count === 1 ? '' : 's'} found. Press one to open it.`,
     steps: (done: number, all: number) => `${done}/${all} steps`,
@@ -65,6 +81,21 @@ const WORDS = {
     explaining: 'Writing…',
     explained: 'In plain words',
     explainFailed: 'The explanation could not be fetched. Try again.',
+    askWhy: 'Why is it needed?',
+    askWaits: 'What does it wait on, and why?',
+    askThen: 'What changes once it is done?',
+    askHint: 'Ask a short question about this step',
+    askSend: 'ask',
+    askNote: 'Answered from the plan file alone. Not added to the conversation.',
+    askFailed: 'The answer could not be fetched. Ask again.',
+    askQuestion: 'Question',
+    askBefore: 'Waits on',
+    askAfter: 'Waited on by',
+    askDecision: 'Decision it hangs on',
+    askSystem:
+      'You answer one short question about one step of a software project plan, for someone with no technical background. Write in English. ' +
+      'At most four short sentences. Use only what the plan says below; where it does not say, say so plainly instead of guessing. ' +
+      'Avoid jargon; where a term is needed, explain it in a few words. No headings or bullets.',
     open: 'Show in plan',
     waiting: (ids: string) => `Heads up: ${ids} should be finished first and is not done yet.`,
     before: 'Finish these first',
@@ -85,6 +116,62 @@ const WORDS = {
     roadBefore: 'FIRST',
     roadAfter: 'THEN',
     noGraph: 'A terminal cannot draw the graph; the plan is listed instead.',
+    focus: 'Focus',
+    road: 'Road',
+    more: 'Other',
+    wall: 'Wall',
+    wallHint: 'The plan as a wall laid from the ground up: the first phase at the bottom, a brick to a step. Press a brick: the purple ones cannot be laid without it, solid for those that rest on it, dashed for those that follow. Press it again to clear.',
+    wallWords: {
+      top: 'Finish',
+      laid: (done: number, all: number) => `${done} of ${all} bricks laid`,
+      without: (id: string, count: number) => `Without ${id}, ${count} brick${count === 1 ? '' : 's'} cannot be laid`,
+      none: (id: string) => `Nothing rests on ${id}.`,
+      soon: 'Right on top of it:',
+      then: 'After those:',
+      under: 'Beneath it:',
+      decision: 'Decision:',
+    },
+    chart: 'Timeline',
+    chartHint: 'Left to right: the earliest turn each step can take. Steps in one column can go on side by side. Press a step: its column is marked and the purple ones cannot start without it, solid for those that wait on it, dashed for those that follow. Press it again to clear.',
+    chartWords: {
+      path: (done: number, all: number, longest: number) => `${done} of ${all} steps done; the longest way through is ${longest} turns`,
+      before: 'First:',
+      decision: 'Decision:',
+      opens: 'Opens:',
+      chain: (id: string, count: number) => `Once ${id} is done, at least ${count} more step${count === 1 ? '' : 's'} follow one after another`,
+      last: (id: string) => `Nothing waits on ${id}.`,
+    },
+    metro: 'Metro',
+    metroHint: 'Each phase is a line, each step a stop, in the order the phase names them. Press a stop: the ringed ones cannot be reached without it, solid for those that wait on it, dashed for those that follow; the purple route leads to those of later phases. Press it again to clear.',
+    metroWords: {
+      path: (done: number, all: number) => `${done} of ${all} stops passed`,
+      from: 'The way in:',
+      without: (id: string, ids: string) => `Without ${id} there is no way on to ${ids}.`,
+      none: (id: string) => `No stop waits on ${id}.`,
+      then: 'After those:',
+      decision: 'Decision:',
+    },
+    focusHint: 'The blue card is the step you are looking at; above it what it waits on, below it what waits on it. Press a card above or below to move to that step, and “back” to return. Press the blue card to open its full text. With no step asked about, it shows the one the plan has reached.',
+    back: (id: string) => `‹ Back to ${id}`,
+    focusWords: {
+      asked: 'NOW ASKED',
+      next: 'NEXT UP',
+      here: 'you are here',
+      before: 'WHAT MUST FINISH FIRST?',
+      decides: 'WHICH DECISION DOES IT HANG ON?',
+      after: 'CANNOT START UNTIL THIS IS DONE',
+      later: 'THEN, IN TURN',
+      clear: 'Nothing in its way: all it waits on is done.',
+      free: 'Waits on nothing.',
+      blocked: 'Must finish first:',
+      also: 'Also waits on:',
+      advice: 'Advice',
+      decision: 'decision',
+      brief: 'In short:',
+      go: 'go here ›',
+      open: 'open full text ›',
+      more: (count: number) => `and ${count} more`,
+    },
     unknown: (text: string) => `No plan here has a step “${text}”.`,
     foundIn: (path: string) => `Found in another plan, now open: \`${path}\``,
     system:
@@ -112,6 +199,13 @@ const WORDS = {
     list: 'Liste',
     close: 'Kapat',
     raw: 'Ham metin',
+    bandOpen: 'Planı aç',
+    bandSaid: (done: number, all: number, next: string | undefined) =>
+      `Plan · ${done}/${all} bitti${next ? ` · sıradaki ${next}` : ''}`,
+    guide: 'Rehber',
+    guideFile: 'docs/guide.tr.md',
+    guideMissing: 'Rehber okunamadı. Projenin README dosyasında da bulunur.',
+    guideOpened: 'Rehber panelde, **Rehber** sekmesinde açıldı.',
     plans: 'Planlar',
     found: (count: number) => `${count} plan dosyası bulundu. Açmak için birine basın.`,
     steps: (done: number, all: number) => `${done}/${all} madde`,
@@ -129,6 +223,21 @@ const WORDS = {
     explaining: 'Yazılıyor…',
     explained: 'Sade anlatım',
     explainFailed: 'Açıklama şu an alınamadı. Yeniden deneyin.',
+    askWhy: 'Neden gerekli?',
+    askWaits: 'Neyi bekliyor, neden?',
+    askThen: 'Bitince ne değişir?',
+    askHint: 'Bu madde hakkında kısa bir soru yaz',
+    askSend: 'sor',
+    askNote: 'Yalnızca plan dosyasına bakılarak yazıldı. Konuşmaya eklenmedi.',
+    askFailed: 'Cevap şu an alınamadı. Yeniden sorun.',
+    askQuestion: 'Soru',
+    askBefore: 'Beklediği',
+    askAfter: 'Onu bekleyen',
+    askDecision: 'Bağlı olduğu karar',
+    askSystem:
+      'Bir yazılım projesi planının tek bir maddesi hakkında, teknik bilgisi olmayan birinin kısa sorusunu cevaplıyorsun. Türkçe yaz. ' +
+      'En çok dört kısa cümle. Yalnızca aşağıda planın söylediklerini kullan; plan söylemiyorsa tahmin yürütme, bunu açıkça belirt. ' +
+      'Terimlerden kaçın; gerekirse birkaç kelimeyle açıkla. Başlık ya da madde işareti kullanma.',
     open: 'Planda göster',
     waiting: (ids: string) => `Dikkat: önce bitmesi gereken ${ids} henüz tamamlanmadı.`,
     before: 'Önce bunlar bitmeli',
@@ -149,6 +258,62 @@ const WORDS = {
     roadBefore: 'ÖNCE',
     roadAfter: 'SONRA',
     noGraph: 'Terminal grafiği çizemez; plan liste olarak gösteriliyor.',
+    focus: 'Odak',
+    road: 'Yol',
+    more: 'Diğer',
+    wall: 'Duvar',
+    wallHint: 'Plan alttan üste örülen bir duvar: ilk faz en altta, her madde bir tuğla. Bir tuğlaya bas: mor olanlar o konmadan örülemez; düz çizgili hemen üstüne gelir, kesik çizgili onların ardından. Bırakmak için tekrar bas.',
+    wallWords: {
+      top: 'Bitiş',
+      laid: (done: number, all: number) => `${all} tuğladan ${done} tanesi örüldü`,
+      without: (id: string, count: number) => `${id} konmazsa ${count} tuğla örülemez`,
+      none: (id: string) => `${id} üstüne gelen tuğla yok.`,
+      soon: 'Hemen üstüne gelen:',
+      then: 'Sonra:',
+      under: 'Altındaki:',
+      decision: 'Karar:',
+    },
+    chart: 'Çizelge',
+    chartHint: 'Soldan sağa: her maddenin yapılabileceği en erken sıra. Aynı sütundaki maddeler yan yana yürüyebilir. Bir maddeye bas: sütunu işaretlenir, mor olanlar o bitmeden başlayamaz; düz çizgili onu bekler, kesik çizgili onların ardından gelir. Bırakmak için tekrar bas.',
+    chartWords: {
+      path: (done: number, all: number, longest: number) => `${all} maddeden ${done} tanesi bitti; en uzun yol ${longest} sıra`,
+      before: 'Önce:',
+      decision: 'Karar:',
+      opens: 'Açar:',
+      chain: (id: string, count: number) => `${id} bitince ardından art arda en az ${count} adım daha gelir`,
+      last: (id: string) => `${id} maddesini bekleyen yok.`,
+    },
+    metro: 'Metro',
+    metroHint: 'Her faz bir hat, her madde bir durak; duraklar fazdaki sırasıyla dizilir. Bir durağa bas: halkalı olanlara o yapılmadan geçilemez; düz halka onu bekler, kesik halka onların ardından gelir. Mor yol, sonraki fazlarda açtığı duraklara iner. Bırakmak için tekrar bas.',
+    metroWords: {
+      path: (done: number, all: number) => `${all} duraktan ${done} tanesi geçildi`,
+      from: 'Geldiği yer:',
+      without: (id: string, ids: string) => `${id} yapılmadan şu duraklara geçilemez: ${ids}.`,
+      none: (id: string) => `${id} durağını bekleyen yok.`,
+      then: 'Onların ardından:',
+      decision: 'Karar:',
+    },
+    focusHint: 'Mavi kart baktığın madde; üstünde beklediği, altında onu bekleyen maddeler durur. Üstteki ya da alttaki bir karta basınca o maddeye geçersin, “dön” ile geri gelirsin. Mavi karta basınca maddenin tam metni açılır. Sorulan bir madde yokken planın geldiği maddeyi gösterir.',
+    back: (id: string) => `‹ ${id} maddesine dön`,
+    focusWords: {
+      asked: 'ŞİMDİ SORULAN',
+      next: 'SIRADAKİ',
+      here: 'buradayız',
+      before: 'BUNDAN ÖNCE NE BİTMELİ?',
+      decides: 'HANGİ KARARA BAĞLI?',
+      after: 'BU BİTMEDEN BAŞLAYAMAYANLAR',
+      later: 'ONLARIN ARDINDAN SIRASI GELENLER',
+      clear: 'Önünde engel yok: beklediği her şey bitti.',
+      free: 'Hiçbir şeyi beklemiyor.',
+      blocked: 'Önce bitmeli:',
+      also: 'Ayrıca beklediği:',
+      advice: 'Öneri',
+      decision: 'karar',
+      brief: 'Yani:',
+      go: 'buna geç ›',
+      open: 'tam metni aç ›',
+      more: (count: number) => `ve ${count} madde daha`,
+    },
     unknown: (text: string) => `Buradaki hiçbir planda “${text}” diye bir madde yok.`,
     foundIn: (path: string) => `Başka bir planda bulundu, şimdi o açık: \`${path}\``,
     system:
@@ -167,13 +332,14 @@ const FORMAT_RULE = [
   'When you write or update a project plan, keep it as a Markdown file under docs/plans/ in this structure, which the planpeek panel reads:',
   '- A phase is a heading with a number: `## PHASE 1: Title`.',
   '- A step is one checkbox line with a short unique ID: `- [ ] A13 — Title`. Use `[x]` when it is done and `[~]` while it is in progress.',
-  '- Under a step, indented, write `Depends on: A11, A12` when other steps must finish first, then any details.',
+  '- Under a step, indented, write `Depends on: A11, A12` when other steps must finish first, then `In short: …`, one plain sentence a non-technical reader understands, then any details.',
   '- Keep IDs stable once written, and update the checkbox whenever a step starts or finishes.',
   'When you ask the user about a step, name it by its ID.',
 ].join('\n')
 
 const GRAPH = /^(graph|grafik|map|harita)$/iu
 const RAW = /^(raw|ham|md|markdown)$/iu
+const GUIDE = /^(guide|help|rehber|yardım|yardim|\?)$/iu
 const PLANS = /^(?:plans|planlar|files|dosyalar)(?:\s+(\d+))?$/iu
 // Folders of a project that hold no plans of its own.
 const SKIPPED = /^(?:\..*|node_modules|dist|build|vendor|target)$/u
@@ -267,19 +433,21 @@ const refresh = async ($: EngineInterface, written?: string): Promise<PlanData> 
     shared: shared.map(one => one.path),
     extra,
     items: [],
+    decisions: [],
   }
 
   // The newest file that holds numbered items; a pinned one comes first.
   for (const one of order.slice(0, 8)) {
     if (one.path === now.path && one.mtimeMs === now.mtimeMs) {
-      next = { ...next, path: now.path, mtimeMs: now.mtimeMs, items: now.items }
+      next = { ...next, path: now.path, mtimeMs: now.mtimeMs, items: now.items, decisions: now.decisions }
       break
     }
 
-    const items = parsePlan(await $.fs.read(one.path).catch(() => ''))
+    const text = await $.fs.read(one.path).catch(() => '')
+    const items = parsePlan(text)
 
     if (items.length > 0 || one.path === pin) {
-      next = { ...next, path: one.path, mtimeMs: one.mtimeMs, items }
+      next = { ...next, path: one.path, mtimeMs: one.mtimeMs, items, decisions: parseDecisions(text, items) }
       break
     }
   }
@@ -441,6 +609,66 @@ const explain = async ($: EngineInterface, one: Item, items: readonly Item[], t:
 }
 
 /**
+ * Asks a small model one question about one step, with the step's text and its
+ * neighbours and nothing of the conversation, and keeps the answer for the
+ * pane alone. A question already answered is not asked again.
+ */
+const ask = async (
+  $: EngineInterface,
+  one: Item,
+  items: readonly Item[],
+  decisions: readonly Decision[],
+  typed: string,
+  t: Words,
+): Promise<void> => {
+  const question = typed.trim().slice(0, 300)
+  const had = (await read($, answers))[one.key] ?? []
+
+  if (question === '' || had.some(pair => pair.question === question && pair.answer !== t.askFailed)) {
+    return
+  }
+
+  const said = (list: readonly Item[]): string =>
+    list.map(other => `${other.id} ${other.title} (${t.status[other.status]})`).join('; ')
+  const before = items.filter(other => one.deps.includes(other.key))
+  const after = items.filter(other => other.deps.includes(one.key))
+  const parent = items.find(other => other.key === one.parent)
+  const hanging = decisions.filter(other => other.affects.includes(one.key))
+
+  await update($, busy, () => one.key)
+
+  const answer = await $.model
+    .complete({
+      model: 'haiku',
+      maxTokens: 400,
+      system: t.askSystem,
+      prompt: [
+        `${t.step}: ${one.id} — ${one.title} (${t.status[one.status]})`,
+        parent ? `${t.under}: ${parent.id} — ${parent.title}` : '',
+        before.length > 0 ? `${t.askBefore}: ${said(before)}` : '',
+        after.length > 0 ? `${t.askAfter}: ${said(after)}` : '',
+        hanging.length > 0
+          ? `${t.askDecision}: ${hanging.map(other => `${other.id} ${other.title}${other.advice ? ` — ${other.advice}` : ''}`).join('; ')}`
+          : '',
+        `${t.text}:\n${one.body.slice(0, 6000) || t.noText}`,
+        `${t.askQuestion}: ${question}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+    })
+    .catch(() => null)
+
+  await update($, answers, all => ({
+    ...all,
+    [one.key]: [
+      ...(all[one.key] ?? []).filter(pair => pair.question !== question),
+      { question, answer: answer?.isAnswered ? answer.text.trim() : t.askFailed },
+    ],
+  }))
+  await update($, busy, () => null)
+}
+
+/**
  * Looks for a step in other plan files, in the order given, and opens the
  * first plan that holds it. Steps numbered here ("2.1"), not by the plan,
  * name nothing across plans and are left out.
@@ -464,7 +692,7 @@ const findElsewhere = async (
 }
 
 /** Changes what the pane shows, from its top. */
-const setView = async ($: EngineInterface, to: 'list' | 'graph' | 'raw' | 'plans'): Promise<void> => {
+const setView = async ($: EngineInterface, to: 'list' | 'graph' | 'raw' | 'plans' | 'guide'): Promise<void> => {
   await update($, view, () => to)
 }
 
@@ -550,7 +778,8 @@ export const register: Register = (on, options) => {
 
     const isGraph = GRAPH.test(wanted)
     const isRaw = RAW.test(wanted)
-    const isStep = wanted !== '' && !isGraph && !isRaw
+    const isGuide = GUIDE.test(wanted)
+    const isStep = wanted !== '' && !isGraph && !isRaw && !isGuide
     const pick = (list: readonly Item[]): string | undefined =>
       idsIn(wanted, list)[0] ?? list.find(item => item.key === keyOf(wanted))?.key
     // A step the open plan does not have is looked for in the others: the project's own first.
@@ -559,8 +788,13 @@ export const register: Register = (on, options) => {
     const key = isStep ? (moved?.key ?? pick(items)) : undefined
     const now = await read($, plan)
 
-    await update($, view, () => (isGraph ? 'graph' : isRaw ? 'raw' : 'list'))
-    await show($, isGraph ? await read($, selected) : (key ?? null), t.title)
+    await update($, view, () => (isGuide ? 'guide' : isGraph ? 'graph' : isRaw ? 'raw' : 'list'))
+    await show($, isGraph || isGuide ? await read($, selected) : (key ?? null), t.title)
+
+    if (isGuide) {
+      // The guide is long and for the person alone: it opens in the pane, not in the chat.
+      return { text: t.guideOpened }
+    }
 
     if (now.path === null) {
       return { text: files.length > 0 ? t.elsewhere : t.noPlan }
@@ -742,6 +976,28 @@ export const register: Register = (on, options) => {
     )
   })
 
+  // A row above the prompt while the project has a plan: how far it is, and the pane a press away.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const { items, path } = await read($, plan)
+
+    if (options.band === 'off' || e.props.hasSurvey || path === null || items.length === 0) {
+      return next(e)
+    }
+
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const steps = stepsOf(items)
+    const reached = steps.find(one => one.status === 'doing') ?? steps.find(one => one.status === 'todo')
+
+    return (
+      <Box gap="sm" alignItems="center">
+        <Text dimColor>
+          {t.bandSaid(steps.filter(one => one.status === 'done').length, steps.length, reached?.id)}
+        </Text>
+        <Button key="band-open" label={t.bandOpen} onPress={async () => show($, await read($, selected), t.title)} />
+      </Box>
+    )
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     // The engine asks for the pane again at every scroll. A tree made anew each
     // time is drawn anew, and the app then goes back to the button last
@@ -755,7 +1011,11 @@ export const register: Register = (on, options) => {
       await read($, selected),
       await read($, view),
       await read($, zoom),
+      await read($, graph),
+      await read($, more),
+      await read($, trail),
       await read($, notes),
+      await read($, answers),
       await read($, busy),
     ])
 
@@ -765,17 +1025,31 @@ export const register: Register = (on, options) => {
     }
 
     const tree = await (async () => {
-    const { Box, Button, Code, Markdown, Progress, Text } = $.ui.resolve(e)
+    const { Box, Button, Code, Input, Markdown, Progress, Text } = $.ui.resolve(e)
     // A terminal draws no picture.
     const Svg = e.surface === 'terminal' ? null : $.ui.resolve(e).Svg
-    const { items, path, files, shared } = await read($, plan)
+    const { items, path, files, shared, decisions } = await read($, plan)
+    const shown = await read($, view)
+    // The guide the plugin ships, in the panel's language, less its line of links to the other language.
+    const guide = async () => (
+      <Markdown
+        text={(await $.fs.read(`${$.plugin.root}/${t.guideFile}`).catch(() => t.guideMissing)).replace(
+          /^\[[^\]]*\]\(guide[^)]*\).*\n/mu,
+          '',
+        )}
+      />
+    )
 
     if (path === null && files.length === 0) {
       return (
         <Box flexDirection="column" gap="md">
           <Text>{t.noPlan}</Text>
           <Text dimColor>{t.noPlanHelp}</Text>
-          <Button key="again" label={t.rescan} onPress={() => refresh($)} />
+          <Box gap="sm">
+            <Button key="again" label={t.rescan} onPress={() => refresh($)} />
+            <Button key="guide" label={t.guide} onPress={() => setView($, 'guide')} />
+          </Box>
+          {shown === 'guide' && (await guide())}
         </Box>
       )
     }
@@ -783,7 +1057,7 @@ export const register: Register = (on, options) => {
     const key = await read($, selected)
     const item = items.find(one => one.key === key)
     // With no plan of the project's own, the list of the others is what there is to show.
-    const now = path === null ? 'plans' : await read($, view)
+    const now = path === null && shown !== 'guide' ? 'plans' : shown
     const isGraph = now === 'graph'
     const size = await read($, zoom)
     const steps = stepsOf(items)
@@ -791,7 +1065,7 @@ export const register: Register = (on, options) => {
     const childrenOf = (parent: string): Item[] => items.filter(one => one.parent === parent)
 
     // The views as tabs: all of them stay in place, the open one is marked.
-    const tab = (to: 'list' | 'graph' | 'raw' | 'plans', key: string, label: string) => (
+    const tab = (to: 'list' | 'graph' | 'raw' | 'plans' | 'guide', key: string, label: string) => (
       <Button key={key} plain label={label} onPress={() => setView($, to)}>
         <Box paddingX={1}>
           {now === to ? (
@@ -812,7 +1086,8 @@ export const register: Register = (on, options) => {
             {tab('plans', 'plans', `${t.plans} (${files.length})`)}
             {tab('list', 'list', t.list)}
             {items.length > 0 && tab('graph', 'view', t.graph)}
-            {tab('raw', 'raw', t.raw)}
+            {path !== null && tab('raw', 'raw', t.raw)}
+            {tab('guide', 'guide', t.guide)}
           </Box>
           {isGraph && Svg !== null && (
             <Box gap="sm">
@@ -826,6 +1101,15 @@ export const register: Register = (on, options) => {
         )}
       </Box>
     )
+
+    if (now === 'guide') {
+      return (
+        <Box flexDirection="column" gap="md">
+          {head}
+          {await guide()}
+        </Box>
+      )
+    }
 
     if (now === 'plans' || path === null) {
       // Every plan file found, a press away: the project's own, then the others.
@@ -924,6 +1208,10 @@ export const register: Register = (on, options) => {
       const phase = phaseFacts(one, items)
       const held = phase?.needs.filter(other => other.status !== 'done') ?? []
       const note = (await read($, notes))[one.key]
+      const pairs = (await read($, answers))[one.key] ?? []
+      const put = (key: string, question: string) => (
+        <Button key={key} label={question} onPress={() => ask($, one, items, decisions, question, t)} />
+      )
       const isBusy = (await read($, busy)) === one.key
 
       return (
@@ -970,6 +1258,25 @@ export const register: Register = (on, options) => {
           {!phase && links(t.after, after)}
           {links(t.related, related)}
           {!phase && one.body !== '' && <Markdown text={one.body} />}
+          {pairs.map((pair, at) => (
+            <Box key={`answer-${at}`} flexDirection="column">
+              <Text bold>{pair.question}</Text>
+              <Text>{pair.answer}</Text>
+            </Box>
+          ))}
+          {pairs.length > 0 && <Text dimColor>{t.askNote}</Text>}
+          <Box gap="sm" flexWrap="wrap">
+            {put('ask-why', t.askWhy)}
+            {put('ask-waits', t.askWaits)}
+            {put('ask-then', t.askThen)}
+          </Box>
+          <Input
+            key="ask"
+            value=""
+            placeholder={t.askHint}
+            submitLabel={t.askSend}
+            onSubmit={value => ask($, one, items, decisions, value, t)}
+          />
           <Box gap="sm">
             <Button
               key="explain"
@@ -1004,30 +1311,135 @@ export const register: Register = (on, options) => {
     }
 
 
+    const mode = await read($, graph)
+    // One of the drawings behind stays in sight while it is the one shown.
+    const isMore = (await read($, more)) || (mode !== 'focus' && mode !== 'metro')
     const whole = isGraph && Svg !== null ? planRoad(items, key, labels) : null
+    const near =
+      whole !== null && mode === 'focus' ? planFocus(items, decisions, key, { ...t.focusWords, status: t.status }) : null
+    const wall = whole !== null && mode === 'wall' ? planWall(items, decisions, key, t.wallWords) : null
+    const chart = whole !== null && mode === 'steps' ? planSteps(items, decisions, key, t.chartWords) : null
+    const metro = whole !== null && mode === 'metro' ? planMetro(items, decisions, key, t.metroWords) : null
+    const laid = wall ?? chart ?? metro
+    const last = (await read($, trail)).at(-1)
+    const cameFrom = items.find(one => one.key === last)
+    const shownAs = near !== null ? 'focus' : wall !== null ? 'wall' : chart !== null ? 'steps' : metro !== null ? 'metro' : 'road'
 
     if (whole !== null && Svg !== null) {
+      const picture = (one: { source: string; label: string; height: number; width?: number }) => (
+        <Svg
+          source={one.source}
+          alt={one.label}
+          width={Math.round(((one.width ?? ROAD_WIDTH) * size) / ROAD_WIDTH)}
+          height={Math.round((one.height * size) / ROAD_WIDTH)}
+        />
+      )
+      // The drawings of the graph, as tabs of their own under the pane's.
+      const kind = (to: 'focus' | 'wall' | 'steps' | 'metro' | 'road', label: string) => (
+        <Button key={`mode-${to}`} plain label={label} onPress={() => update($, graph, () => to)}>
+          <Box paddingX={1}>
+            {shownAs === to ? (
+              <Text bold color="suggestion">
+                {`● ${label}`}
+              </Text>
+            ) : (
+              <Text dimColor>{`○ ${label}`}</Text>
+            )}
+          </Box>
+        </Button>
+      )
+
       return (
         <Box flexDirection="column" gap="md">
           {head}
-          <Box flexDirection="column" alignItems="flex-start">
-            {whole.parts.map(one => (
-              <Button
-                key={`road-${one.key}`}
-                plain
-                label={one.label}
-                onPress={() => update($, selected, was => (was === one.key ? null : one.key))}
-              >
-                <Svg
-                  source={one.source}
-                  alt={one.label}
-                  width={size}
-                  height={Math.round((one.height * size) / ROAD_WIDTH)}
-                />
-              </Button>
-            ))}
+          <Box alignItems="center">
+            {kind('focus', t.focus)}
+            {kind('metro', t.metro)}
+            <Button key="mode-more" plain label={t.more} onPress={() => update($, more, was => !was)}>
+              <Box paddingX={1}>
+                <Text dimColor>{`${isMore ? '▾' : '▸'} ${t.more}`}</Text>
+              </Box>
+            </Button>
+            {isMore && kind('wall', t.wall)}
+            {isMore && kind('steps', t.chart)}
+            {isMore && kind('road', t.road)}
           </Box>
-          <Text dimColor>{t.graphHint}</Text>
+          {near !== null && cameFrom !== undefined && (
+            <Box>
+              <Button
+                key="near-back"
+                label={t.back(cameFrom.id)}
+                onPress={async () => {
+                  await update($, trail, was => was.slice(0, -1))
+                  await update($, selected, () => cameFrom.key)
+                }}
+              />
+            </Box>
+          )}
+          <Box flexDirection="column" alignItems="flex-start">
+            {near !== null
+              ? near.parts.map(one =>
+                  one.key === `focus-${near.key}` ? (
+                    // The step itself opens where its whole text and the questions are.
+                    <Button
+                      key={`near-${one.key}`}
+                      plain
+                      label={one.label}
+                      onPress={async () => {
+                        await update($, selected, () => near.key)
+                        await setView($, 'list')
+                        await $.ui.scroll({ to: { key: 'frame' }, in: PANE, block: 'start' }).catch(() => null)
+                      }}
+                    >
+                      {picture(one)}
+                    </Button>
+                  ) : one.press === null ? (
+                    <Box key={`near-${one.key}`}>{picture(one)}</Box>
+                  ) : (
+                    <Button
+                      key={`near-${one.key}`}
+                      plain
+                      label={one.label}
+                      onPress={async () => {
+                        await update($, trail, was => [...was, near.key].slice(-20))
+                        await update($, selected, () => one.press)
+                      }}
+                    >
+                      {picture(one)}
+                    </Button>
+                  ),
+                )
+              : laid !== null
+                ? laid.rows.map(row => (
+                    <Box key={`row-${row[0]!.key}`}>
+                      {row.map(one =>
+                        one.press === null ? (
+                          <Box key={`${shownAs}-${one.key}`}>{picture(one)}</Box>
+                        ) : (
+                          <Button
+                            key={`${shownAs}-${one.key}`}
+                            plain
+                            label={one.label}
+                            onPress={() => update($, selected, was => (was === one.press ? null : one.press))}
+                          >
+                            {picture(one)}
+                          </Button>
+                        ),
+                      )}
+                    </Box>
+                  ))
+                : whole.parts.map(one => (
+                  <Button
+                    key={`road-${one.key}`}
+                    plain
+                    label={one.label}
+                    onPress={() => update($, selected, was => (was === one.key ? null : one.key))}
+                  >
+                    {picture(one)}
+                  </Button>
+                ))}
+          </Box>
+          <Text dimColor>{near !== null ? t.focusHint : wall !== null ? t.wallHint : chart !== null ? t.chartHint : metro !== null ? t.metroHint : t.graphHint}</Text>
         </Box>
       )
     }

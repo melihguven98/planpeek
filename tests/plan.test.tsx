@@ -1,7 +1,8 @@
 import type { On } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
-import { askedIn, idsIn, parsePlan, planRoad } from '../hooks/plan'
+import { planFocus, planMetro, planSteps, planWall } from '../hooks/focus'
+import { askedIn, briefOf, idsIn, parseDecisions, parsePlan, planRoad } from '../hooks/plan'
 
 const PLAN = `# Proje Planı
 
@@ -80,7 +81,7 @@ test('a question names its items however it spells them', () => {
   expect(askedIn('A12 bitti, A13 sırada.', items)).toEqual([])
 })
 
-const project = (on: On): void => {
+const project = (on: On, read: (path: string) => string = () => PLAN): void => {
   on('command.register', () => ({ value: { command: 'plan-peek' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('env.get', () => ({ value: '/home/someone' }))
@@ -90,7 +91,7 @@ const project = (on: On): void => {
         ? [{ name: 'plan.md', kind: 'file', size: PLAN.length, mtimeMs: 5, isLink: false }]
         : [],
   }))
-  on('fs.read', () => ({ value: PLAN }))
+  on('fs.read', (_, e) => ({ value: read(String(e.path)) }))
   on('ui.toast', () => ({ value: undefined }))
 }
 
@@ -218,6 +219,45 @@ test('the graph is drawn where a surface can draw one', async ($, on) => {
   await desktop.press({ key: 'larger' })
   await desktop.press({ key: 'larger' })
   expect(await widthNow()).toBe(360)
+  // The graph opens on one step and what stands around it: the step the plan has reached.
+  expect(await desktop.find({ key: 'near-focus-A12' })).toBeDefined()
+  expect(await desktop.find({ key: 'near-before-A11' })).toBeDefined()
+  // A press on a neighbour moves there.
+  await desktop.press({ key: 'near-after-A13' })
+  expect(await desktop.find({ key: 'near-focus-A13' })).toBeDefined()
+  expect((await desktop.findAll({})).find(one => one.props.alt === 'A13 Panel arayüzü')?.props.source).toContain('>NOW ASKED<')
+  // The way back is a press, as far as the moves went.
+  expect((await desktop.find({ key: 'near-back' }))?.props.label).toBe('‹ Back to A12')
+  await desktop.press({ key: 'near-back' })
+  expect(await desktop.find({ key: 'near-focus-A12' })).toBeDefined()
+  expect(await desktop.find({ key: 'near-back' })).toBeUndefined()
+  await desktop.press({ key: 'near-after-A13' })
+  // A press on the step itself opens its whole text in the list.
+  await desktop.press({ key: 'near-focus-A13' })
+  expect(await desktop.find({ type: 'Text', text: /A13 · Panel arayüzü/ })).toBeDefined()
+  expect(await desktop.find({ key: 'ask' })).toBeDefined()
+  await desktop.press({ key: 'view' })
+  // The wall is a brick to a step; a pressed brick is the one in question.
+  // Two drawings are offered up front; the rest stand behind a press.
+  expect(await desktop.find({ key: 'mode-metro' })).toBeDefined()
+  expect(await desktop.find({ key: 'mode-wall' })).toBeUndefined()
+  await desktop.press({ key: 'mode-more' })
+  await desktop.press({ key: 'mode-wall' })
+  expect(await desktop.find({ key: 'wall-brick-A13' })).toBeDefined()
+  expect((await desktop.findAll({})).find(one => String(one.props.alt).startsWith('A14 '))?.props.source).toContain('#b388ff')
+  // The chart of turns is a picture to a step, the framed one's column marked.
+  await desktop.press({ key: 'mode-steps' })
+  expect(await desktop.find({ key: 'steps-step-A13' })).toBeDefined()
+  expect((await desktop.findAll({})).find(one => String(one.props.alt).startsWith('A14 '))?.props.source).toContain('#b388ff')
+  // The map of lines is a picture to a stop, the stops past the framed one ringed.
+  await desktop.press({ key: 'mode-metro' })
+  expect(await desktop.find({ key: 'metro-stop-A13' })).toBeDefined()
+  expect(await desktop.find({ key: 'metro-name-A13' })).toBeDefined()
+  expect((await desktop.findAll({})).some(one => String(one.props.alt).startsWith('A14 ') && String(one.props.source).includes('#b388ff'))).toBe(true)
+  // The whole road is a press away.
+  await desktop.press({ key: 'mode-road' })
+  expect(await desktop.find({ key: 'near-focus-A13' })).toBeUndefined()
+  await desktop.press({ key: 'road-A13' })
   // A pressed step is marked in the drawing with what it waits on.
   await desktop.press({ key: 'road-A13' })
   expect((await desktop.findAll({})).find(one => one.props.alt === 'A12 Ayrıştırıcı')?.props.source).toContain('>FIRST<')
@@ -488,4 +528,322 @@ test('a reply that ends by asking about an item opens the plan at it', async ($,
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await pane.find({ type: 'Text', text: /A14 · Yayın/ })).toBeDefined()
   await pane.unmount()
+})
+
+const DECIDED = `# Plan
+
+## Kararlar
+
+| No | Karar | Seçenekler | Öneri | Etkilediği maddeler |
+| --- | --- | --- | --- | --- |
+| K1 | Sıra | (a) girildiği gibi, (b) öncelikli | (a) | A1 |
+| K2 | Yüzde | (a) yüze böl, (b) işleme göre al (\`200 + 10 %\` → 220) | (b) | A2, B1 |
+
+## FAZ 0: Hazırlık
+
+- [x] A1 — Kuralları yaz
+- [ ] A2 — Yüzde tuşu
+  Bağımlı: A1
+  Kısaca: % tuşu çalışır hale gelir.
+
+## FAZ 1: Arayüz
+
+- [ ] B1 — Tuşları bağla
+  Bağımlı: A2
+- [ ] B2 — Klavye
+  Bağımlı: B1
+`
+
+test('the decisions a plan leaves to the user are read with the steps they bear on', () => {
+  const items = parsePlan(DECIDED)
+  const decisions = parseDecisions(DECIDED, items)
+
+  expect(items.map(item => item.key)).toEqual(['FAZ0', 'A1', 'A2', 'FAZ1', 'B1', 'B2'])
+  expect(decisions.map(one => one.key)).toEqual(['K1', 'K2'])
+  // Advice that only names an option is said with what the option is.
+  expect(decisions[1]).toEqual({
+    id: 'K2',
+    key: 'K2',
+    title: 'Yüzde',
+    advice: '(b) işleme göre al (200 + 10 % → 220)',
+    affects: ['A2', 'B1'],
+  })
+  expect(briefOf(items[2]!)).toBe('% tuşu çalışır hale gelir.')
+  expect(briefOf(items[1]!)).toBe('')
+  // A plan with no such table has none.
+  expect(parseDecisions(PLAN, parsePlan(PLAN))).toEqual([])
+})
+
+test('one step is drawn with what it waits on, its decision and what it opens', () => {
+  const items = parsePlan(DECIDED)
+  const words = {
+    asked: 'ASKED', next: 'NEXT UP', here: 'here', before: 'BEFORE', decides: 'DECIDES', after: 'AFTER', later: 'LATER',
+    clear: 'clear', free: 'free', blocked: 'blocked:', also: 'also:', advice: 'Advice', decision: 'decision', brief: 'In short:', go: 'go >', open: 'open >',
+    more: (count: number) => `+${count}`,
+    status: { done: 'Done', doing: 'Doing', todo: 'Todo' },
+  }
+  const asked = planFocus(items, parseDecisions(DECIDED, items), 'A2', words)!
+
+  expect(asked.parts.map(one => one.key)).toEqual(['strip', 'before-A1', 'decision-K2', 'focus-A2', 'after-B1', 'later-B2'])
+  // A neighbour is a press away; the decision and the step itself lead nowhere.
+  expect(asked.parts.map(one => one.press)).toEqual([null, 'A1', null, null, 'B1', 'B2'])
+  const self = asked.parts[3]!.source
+  expect(self).toContain('>ASKED<')
+  // Each card says what a press on it does.
+  expect(self).toContain('>open &gt;<')
+  expect(asked.parts[4]!.source).toContain('>go &gt;<')
+  expect(asked.parts[2]!.source).not.toContain('go &gt;')
+  expect(self).toContain('In short: % tuşu çalışır hale gelir.')
+  expect(self).toContain('>clear<')
+  expect(asked.parts[2]!.source).toContain('Advice: (b) işleme göre al')
+
+  // With nothing asked it is the step the plan has reached; a phase is shown by its own.
+  expect(planFocus(items, [], null, words)!.key).toBe('A2')
+  expect(planFocus(items, [], 'FAZ1', words)!.key).toBe('B1')
+  expect(planFocus(items, [], 'B1', words)!.parts.find(one => one.key === 'focus-B1')!.source).toContain('blocked: A2')
+  // Every picture is well-formed on its own.
+  for (const one of asked.parts) {
+    expect(one.source.startsWith('<svg ')).toBe(true)
+    expect(one.source.endsWith('</svg>')).toBe(true)
+    expect(one.height).toBeGreaterThan(20)
+  }
+})
+
+test('the plan is drawn as a wall, the bricks that wait on the framed one marked', () => {
+  const items = parsePlan(DECIDED)
+  const words = {
+    top: 'Finish',
+    laid: (done: number, all: number) => `${done}/${all} laid`,
+    without: (id: string, count: number) => `without ${id}: ${count}`,
+    none: (id: string) => `none on ${id}`,
+    soon: 'soon:', then: 'then:', under: 'under:', decision: 'decision:',
+  }
+  const plain = planWall(items, [], null, words)!
+
+  // The last phase is the top course, the first the bottom; a brick to a step.
+  expect(plain.rows.map(row => row.map(one => one.key).join(' '))).toEqual([
+    'top', 'course-FAZ1', 'brick-B1 brick-B2', 'course-FAZ0', 'brick-A1 brick-A2', 'said',
+  ])
+  // The bricks of a row fill the wall between them.
+  expect(plain.rows[2]!.map(one => one.width)).toEqual([190, 190])
+  expect(plain.rows.at(-1)![0]!.source).toContain('1/4 laid')
+  expect(plain.rows.flat().some(one => one.source.includes('#b388ff'))).toBe(false)
+
+  const asked = planWall(items, parseDecisions(DECIDED, items), 'A2', words)!
+  const brick = (key: string) => asked.rows.flat().find(one => one.key === `brick-${key}`)!.source
+
+  expect(brick('A2')).toContain('#4c8dff')
+  expect(brick('B1')).toContain('#b388ff')
+  expect(brick('B1')).not.toContain('stroke-dasharray')
+  expect(brick('B2')).toContain('stroke-dasharray')
+  const said = asked.rows.at(-1)![0]!.source
+  expect(said).toContain('without A2: 2')
+  expect(said).toContain('soon: B1')
+  expect(said).toContain('then: B2')
+  expect(said).toContain('under: A1 ✓')
+  expect(said).toContain('decision: K2 Yüzde')
+
+  // A phase of many steps takes rows of at most four.
+  const long = parsePlan(`## FAZ 0\n${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `- [ ] A${n} — İş ${n}`).join('\n')}\n## FAZ 1\n- [ ] B1 — Son\n- [ ] B2 — Son`)
+  expect(planWall(long, [], null, words)!.rows.filter(row => row[0]!.key.startsWith('brick-A')).map(row => row.length)).toEqual([3, 3, 3])
+})
+
+test('the plan is drawn as a chart of turns, each step in the earliest it can take', () => {
+  const items = parsePlan(DECIDED)
+  const words = {
+    path: (done: number, all: number, longest: number) => `${done}/${all} done, ${longest} turns`,
+    before: 'first:', decision: 'decision:', opens: 'opens:',
+    chain: (id: string, count: number) => `after ${id}: ${count}`,
+    last: (id: string) => `none after ${id}`,
+  }
+  const plain = planSteps(items, [], null, words)!
+
+  // A row to a phase; a step sits one turn past what it waits on, the rest of the row is gap.
+  expect(plain.rows.map(row => row.map(one => one.key).join(' '))).toEqual([
+    'turns', 'lane-FAZ0', 'step-A1 step-A2 gap-FAZ0-0-2', 'lane-FAZ1', 'gap-FAZ1-0-0 step-B1 step-B2 gap-FAZ1-0-4', 'said',
+  ])
+  // Every row is as wide as the chart.
+  for (const row of plain.rows) {
+    expect(Math.round(row.reduce((sum, one) => sum + one.width, 0))).toBe(380)
+  }
+  expect(plain.rows.at(-1)![0]!.source).toContain('1/4 done, 4 turns')
+  expect(plain.rows.flat().some(one => one.source.includes('#b388ff'))).toBe(false)
+
+  const asked = planSteps(items, parseDecisions(DECIDED, items), 'A2', words)!
+  const step = (key: string) => asked.rows.flat().find(one => one.key === `step-${key}`)!.source
+
+  expect(step('A2')).toContain('#4c8dff')
+  expect(step('B1')).toContain('#b388ff')
+  expect(step('B1')).not.toContain('stroke-dasharray')
+  expect(step('B2')).toContain('stroke-dasharray')
+  const said = asked.rows.at(-1)![0]!.source
+  expect(said).toContain('first: A1 ✓')
+  expect(said).toContain('decision: K2 Yüzde')
+  expect(said).toContain('opens: B1')
+  expect(said).toContain('after A2: 2')
+
+  // Steps that can go on side by side share a column, on lines of their own.
+  const wide = parsePlan('## FAZ 0\n- [ ] A1 — Baş\n- [ ] A2 — Bir (Bağımlı: A1)\n- [ ] A3 — İki (Bağımlı: A1)')
+  expect(planSteps(wide, [], null, words)!.rows.map(row => row[0]!.key)).toEqual(['turns', 'lane-FAZ0', 'step-A1', 'gap-FAZ0-1-0', 'said'])
+  // A long plan shows the twelve turns around the step in question.
+  const long = parsePlan(`## FAZ 0\n${Array.from({ length: 30 }, (_, n) => `- [ ] A${n + 1} — İş`).join('\n')}`)
+  const window = planSteps(long, [], 'A20', words)!.rows.flat().filter(one => one.key.startsWith('step-')).map(one => one.key)
+  expect(window.length).toBe(12)
+  expect(window[0]).toBe('step-A16')
+})
+
+test('the plan is drawn as a map of lines, a route from the framed stop to those it opens', () => {
+  const items = parsePlan(DECIDED)
+  const words = {
+    path: (done: number, all: number) => `${done}/${all} passed`,
+    from: 'from:', then: 'then:', decision: 'decision:',
+    without: (id: string, ids: string) => `without ${id}: ${ids}`,
+    none: (id: string) => `none after ${id}`,
+  }
+  const plain = planMetro(items, [], null, words)!
+
+  // A line to a phase, a stop to a step, named over and under the line by turns; each row is filled out to the side of the map.
+  expect(plain.rows.map(row => row.map(one => one.key).join(' '))).toEqual([
+    'line-FAZ0',
+    'pad-over-A1-0 name-A2 pad-over-A1-2 rail-over-A1', 'stop-A1 stop-A2 rest-A1 rail-A1', 'name-A1 pad-under-A1-1 rail-under-A1',
+    'line-FAZ1',
+    'pad-over-B1-0 name-B2 pad-over-B1-2 rail-over-B1', 'stop-B1 stop-B2 rest-B1 rail-B1', 'name-B1 pad-under-B1-1 rail-under-B1',
+    'said',
+  ])
+  // A name has the room of two stops and is not cut short.
+  expect(Math.round(plain.rows[1]![1]!.width)).toBe(143)
+  expect(plain.rows[1]![1]!.source).toContain('>Yüzde tuşu<')
+  for (const row of plain.rows) {
+    expect(Math.round(row.reduce((sum, one) => sum + one.width, 0))).toBe(380)
+  }
+  expect(plain.rows.at(-1)![0]!.source).toContain('1/4 passed')
+  expect(plain.rows.flat().some(one => one.source.includes('#b388ff'))).toBe(false)
+
+  // The route leaves under the framed stop's row and comes in over the row it reaches.
+  const asked = planMetro(items, parseDecisions(DECIDED, items), 'A2', words)!
+  const stop = (key: string) => asked.rows.flat().find(one => one.key === `stop-${key}`)!.source
+
+  expect(asked.rows.map(row => row[0]!.key)).toEqual([
+    'line-FAZ0', 'pad-over-A1-0', 'stop-A1', 'out', 'name-A1', 'line-FAZ1', 'pad-over-B1-0', 'in-B1', 'stop-B1', 'name-B1', 'said',
+  ])
+  // The route runs down the side of every picture between the two.
+  expect(asked.rows[4]!.at(-1)!.source).toContain('#b388ff')
+  expect(asked.rows[5]![0]!.source).toContain('#b388ff')
+  expect(asked.rows[6]!.at(-1)!.source).toContain('#b388ff')
+  expect(asked.rows[9]!.at(-1)!.source).not.toContain('#b388ff')
+  expect(stop('A2')).toContain('#4c8dff')
+  expect(stop('B1')).toContain('#b388ff')
+  expect(stop('B1')).not.toContain('stroke-dasharray')
+  expect(stop('B2')).toContain('stroke-dasharray')
+  const said = asked.rows.at(-1)![0]!.source
+  expect(said).toContain('A2 Yüzde tuşu')
+  expect(said).toContain('from: A1 ✓')
+  expect(said).toContain('without A2: B1')
+  expect(said).toContain('then: B2')
+  expect(said).toContain('decision: K2 Yüzde')
+
+  // A stop that opens only its own line needs no route; a long line takes rows of five.
+  expect(planMetro(items, [], 'B1', words)!.rows.some(row => row[0]!.key === 'out')).toBe(false)
+  const long = parsePlan(`## FAZ 0\n${Array.from({ length: 12 }, (_, n) => `- [ ] A${n + 1} — İş`).join('\n')}`)
+  expect(planMetro(long, [], null, words)!.rows.filter(row => row[0]!.key.startsWith('stop-')).map(row => row.filter(one => one.key.startsWith('stop-')).length)).toEqual([5, 5, 2])
+})
+
+test('a question about a step is answered in the pane alone, and not asked twice', async ($, on) => {
+  project(on)
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  const sent: { model: string; prompt: string }[] = []
+  on('model.complete', (_, e) => {
+    sent.push({ model: e.model, prompt: e.prompt })
+
+    return { value: { isAnswered: true, text: `answer ${sent.length}`, usage: { input_tokens: 1, output_tokens: 1 } } } as never
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'go-A13' })
+  // A ready question goes to the small model with the step and its neighbours, nothing else.
+  await ui.press({ key: 'ask-why' })
+  expect(sent.length).toBe(1)
+  expect(sent[0]!.model).toBe('haiku')
+  expect(sent[0]!.prompt).toContain('A13 — Panel arayüzü')
+  expect(sent[0]!.prompt).toContain('Waits on: A11 Veri modeli (Done); A12 Ayrıştırıcı (In progress)')
+  expect(sent[0]!.prompt).toContain('Question: Why is it needed?')
+  expect(await ui.find({ type: 'Text', text: /^answer 1$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Not added to the conversation/ })).toBeDefined()
+  // The same question is not asked again; a typed one is.
+  await ui.press({ key: 'ask-why' })
+  expect(sent.length).toBe(1)
+  await ui.input({ key: 'ask', text: '  What is a panel?  ' })
+  expect(sent.length).toBe(2)
+  expect(sent[1]!.prompt).toContain('Question: What is a panel?')
+  expect(await ui.find({ type: 'Text', text: /^What is a panel\?$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^answer 2$/ })).toBeDefined()
+  // An empty line asks nothing, and another step has no answers of this one.
+  await ui.input({ key: 'ask', text: '   ' })
+  expect(sent.length).toBe(2)
+  await ui.press({ key: 'go-A1' })
+  expect(await ui.find({ type: 'Text', text: /^answer 1$/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the guide the plugin ships opens in the pane, in the language of the panel', async ($, on) => {
+  const read: string[] = []
+  project(on, path => {
+    read.push(path)
+
+    return path.includes('/docs/guide') ? '# How to use\n\n**English** | [Türkçe](guide.tr.md)\n\nPress a step.' : PLAN
+  })
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'guide' })
+  expect(read.some(path => path.endsWith('/docs/guide.md'))).toBe(true)
+  const shown = (await ui.findAll({})).find(one => one.type === 'Markdown')
+  expect(shown?.props.text).toContain('Press a step.')
+  // The tabs stay, so the plan is a press away again.
+  expect(await ui.find({ key: 'list' })).toBeDefined()
+  await ui.unmount()
+
+  // The command opens it too, and writes one line in the chat, not the guide.
+  const said = await $.command.run({
+    command: 'plan-peek',
+    args: 'help',
+    origin: { kind: 'human' },
+    presentation: { isFullscreen: false, columns: 80, isColorless: false },
+  } as never)
+  expect(JSON.stringify(said)).toContain('The guide is open in the panel')
+  expect(JSON.stringify(said)).not.toContain('Press a step.')
+})
+
+const BAND = {
+  plugin: 'planpeek',
+  component: 'AbovePrompt',
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 5, bodyColumns: 80, scroll: { offset: 0, bodyRows: 5 }, view: {} },
+} as const
+
+test('a row above the prompt says how far the plan is and opens the pane', async ($, on) => {
+  const opened: string[] = []
+  project(on)
+  on('ui.open', (_, e) => {
+    opened.push(String(e.id))
+
+    return { value: { isPlaced: true } }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
+  expect(await ui.find({ type: 'Text', text: /^Plan · \d+\/\d+ done · next A12$/ })).toBeDefined()
+  await ui.press({ key: 'band-open' })
+  expect(opened).toEqual(['plan'])
+  await ui.unmount()
+})
+
+test('the row above the prompt can be turned off', { options: { band: 'off' } }, async ($, on) => {
+  project(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
+  expect(await ui.find({ key: 'band-open' })).toBeUndefined()
+  await ui.unmount()
 })

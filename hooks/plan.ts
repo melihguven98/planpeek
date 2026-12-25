@@ -1,4 +1,4 @@
-import type { Item, Status } from '../types'
+import type { Decision, Item, Status } from '../types'
 
 // A word that names a numbered step: "Faz 0", "Phase 2", "Adım 3".
 const WORDS = [
@@ -484,6 +484,93 @@ export const parsePlan = (text: string): Item[] => {
   }))
 }
 
+const DECIDES = /karar|decision|soru|question/iu
+const ADVICE = /öneri|oneri|tavsiye|recommend|suggest|advice/iu
+const OPTIONS = /seçenek|secenek|option|alternat/iu
+
+/**
+ * What the plan leaves to the user: the rows of a table of decisions, which
+ * is a table outside the steps whose heading or section says so. Each is tied
+ * to the steps its row names.
+ */
+export const parseDecisions = (text: string, items: readonly Item[]): Decision[] => {
+  const known = new Set(items.map(item => item.key))
+  const found: Decision[] = []
+  let header: string[] = []
+  let section = ''
+  let isFenced = false
+
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      isFenced = !isFenced
+    }
+
+    if (isFenced) {
+      continue
+    }
+
+    const heading = line.match(/^#{1,6}\s+(.*)$/u)
+    const cells = heading ? null : cellsOf(line)
+
+    if (!cells) {
+      header = []
+      section = heading ? heading[1]! : section
+      continue
+    }
+
+    if (cells.every(cell => /^[:\- ]*$/.test(cell))) {
+      continue
+    }
+
+    const id = plain(cells[0] ?? '').match(LEADING_ID)?.[1]
+
+    if (!id) {
+      header = cells
+      continue
+    }
+
+    if (known.has(keyOf(id)) || !(DECIDES.test(section) || header.some(name => DECIDES.test(name)))) {
+      continue
+    }
+
+    const cellAt = (named: RegExp): string => {
+      const at = header.findIndex(name => named.test(name))
+
+      return at > 0 ? plain(cells[at] ?? '') : ''
+    }
+    let advice = cellAt(ADVICE)
+    // Advice that only names an option, "(b)", is said with what that option is.
+    const letter = advice.match(/^\(?([a-z])\)?$/u)?.[1]
+    const option = letter
+      ? cellAt(OPTIONS).match(new RegExp(`\\(${letter}\\)\\s*(.*?)(?=,?\\s*\\([a-z]\\)\\s|$)`, 'u'))?.[1]
+      : undefined
+
+    if (letter && option) {
+      advice = `(${letter}) ${option.trim()}`
+    }
+
+    found.push({
+      id: shown(id),
+      key: keyOf(id),
+      title: plain(cells[1] ?? ''),
+      advice,
+      affects: [
+        ...new Set(
+          [...cells.slice(1).join(' ').matchAll(ANY_ID)].map(m => keyOf(m[1]!)).filter(key => known.has(key)),
+        ),
+      ],
+    })
+  }
+
+  return found
+}
+
+const BRIEF =
+  /^\s*(?:[-*+]\s*)?[*_]*(?:kısaca|kisaca|yani|in short|in brief|tl;dr)[*_]*\s*[:：]\s*(.+)$/imu
+
+/** A step's own one-line say of what it is, where the plan gives one ("In short: …"). */
+export const briefOf = (item: Item): string => plain(item.body.match(BRIEF)?.[1] ?? '')
+
 /** The keys of the plan's items a text names, in the order it names them. */
 export const idsIn = (text: string, items: readonly Item[]): string[] => {
   const known = new Set(items.map(item => item.key))
@@ -512,9 +599,9 @@ export const askedIn = (answer: string, items: readonly Item[]): string[] => {
 }
 
 const FILL: Record<Status, string> = { done: '#4caf6a', doing: '#e0a030', todo: '#8a8f98' }
-const escape = (text: string): string =>
+export const escape = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const cut = (text: string, most: number): string =>
+export const cut = (text: string, most: number): string =>
   text.length > most ? `${text.slice(0, most - 1)}…` : text
 
 /** The top-level item an item sits under, itself when it sits under none. */
@@ -582,7 +669,7 @@ const CARD = '#26282c'
 const TINT: Record<Status, string> = { done: '#1e3a26', doing: '#3d2f10', todo: '#3a3d42' }
 
 /** A title broken into lines of at most `most` characters, three lines at most. */
-const wrap = (text: string, most: number): string[] => {
+export const wrap = (text: string, most: number): string[] => {
   const lines: string[] = []
 
   for (const word of text.split(/\s+/).filter(Boolean)) {
@@ -599,7 +686,7 @@ const wrap = (text: string, most: number): string[] => {
 }
 
 /** The round mark of a step on the line: a tick when done, half full while in progress, empty before. */
-const dot = (status: Status, x: number, y: number): string => {
+export const dot = (status: Status, x: number, y: number): string => {
   if (status === 'done') {
     return `<circle cx="${x}" cy="${y}" r="10" fill="${FILL.done}"/><path d="M${x - 5} ${y}l3.5 3.5l6.5 -7" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
   }

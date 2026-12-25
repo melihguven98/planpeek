@@ -16,6 +16,17 @@ export type Item = {
   refs: string[]
 }
 
+/** Something the user has to decide, from a plan's table of decisions. */
+export type Decision = {
+  id: string
+  key: string
+  title: string
+  /** What the plan advises, in its own words; empty when it advises nothing. */
+  advice: string
+  /** Keys of the items the decision bears on. */
+  affects: string[]
+}
+
 export type PlanData = {
   path: string | null
   mtimeMs: number
@@ -26,6 +37,7 @@ export type PlanData = {
   /** Plan files Claude wrote outside the usual folders. */
   extra: string[]
   items: Item[]
+  decisions: Decision[]
 }
 
 declare module 'claude-code' {
@@ -33,11 +45,19 @@ declare module 'claude-code' {
     planpeek: {
       plan: Shaped<PlanData>
       selected: string | null
-      view: 'list' | 'graph' | 'raw' | 'plans'
+      view: 'list' | 'graph' | 'raw' | 'plans' | 'guide'
       pinned: string | null
       notes: Record<string, string>
       busy: string | null
+      /** What was asked about each step and what was answered, by the step's key. */
+      answers: Record<string, { question: string; answer: string }[]>
       zoom: number
+      /** Which drawing the graph tab shows. */
+      graph: 'focus' | 'wall' | 'steps' | 'metro' | 'road'
+      /** Whether the drawings kept behind the first two are offered. */
+      more: boolean
+      /** The steps the focus drawing was moved away from, the last one last. */
+      trail: string[]
     }
   }
 }
