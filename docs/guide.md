@@ -64,7 +64,7 @@ To close the frame: press **Close**.
 
 ### Decisions
 
-If the plan has a table of decisions (rows such as K1, K2), a **Decisions** heading stands at the bottom of the **List** and **Plain** tabs. For each decision it gives what it is about, what the plan advises, and the steps it bears on. Press the number of a step to go there. When an explanation says something like “the order of operations decision (K1)”, this is where to find it.
+If the plan has a table of decisions (rows such as K1, K2), a **Decisions** heading stands at the bottom of the **List** and **Plain** tabs. It comes folded; press it to open. For each decision it gives what it is about, what the plan advises, and the steps it bears on. Press the number of a step to go there. When an explanation says something like “the order of operations decision (K1)”, this is where to find it.
 
 ## Graph tab
 

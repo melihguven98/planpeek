@@ -31,8 +31,8 @@ const folds = atom({ plugin: 'planpeek', key: 'folds' } as const, null)
 /** Counts up while the short lines are being written, to turn the mark on their button. */
 const beat = atom({ plugin: 'planpeek', key: 'beat' } as const, 0)
 const TURNING = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
-/** Whether the decisions under the list and the plain tab are folded away. */
-const shut = atom({ plugin: 'planpeek', key: 'shut' } as const, false)
+/** Whether the decisions under the list and the plain tab are folded away: they are, until their heading is pressed. */
+const shut = atom({ plugin: 'planpeek', key: 'shut' } as const, true)
 /** What `busy` holds while the short lines are being written, and the key of a failed writing. */
 const PLAIN = '*plain'
 const PLAIN_FAILED = '*failed'

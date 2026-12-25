@@ -64,7 +64,7 @@ Bir fazın bütününü görmek için faz satırına basın. Çerçevede kapsad�
 
 ### Kararlar
 
-Planda bir karar tablosu varsa (K1, K2 gibi satırlar), **Liste** ve **Sade** sekmelerinin en altında **Kararlar** başlığı çıkar. Her karar için konusu, planın önerisi ve etkilediği maddeler yazar. Etkilediği bir maddenin numarasına basınca o maddeye geçersiniz. Bir açıklamada “işlem sırası kararı (K1)” gibi bir gönderme görürseniz karşılığı buradadır.
+Planda bir karar tablosu varsa (K1, K2 gibi satırlar), **Liste** ve **Sade** sekmelerinin en altında **Kararlar** başlığı çıkar. Kapalı gelir; açmak için başlığa basın. Her karar için konusu, planın önerisi ve etkilediği maddeler yazar. Etkilediği bir maddenin numarasına basınca o maddeye geçersiniz. Bir açıklamada “işlem sırası kararı (K1)” gibi bir gönderme görürseniz karşılığı buradadır.
 
 ## Grafik sekmesi
 

@@ -66,7 +66,7 @@ declare module 'claude-code' {
       folds: string[] | null
       /** Counts up while the short lines are being written, to turn the mark on their button. */
       beat: number
-      /** Whether the decisions under the list and the plain tab are folded away. */
+      /** Whether the decisions under the list and the plain tab are folded away: they are, until their heading is pressed. */
       shut: boolean
     }
   }

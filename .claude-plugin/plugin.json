@@ -1,6 +1,6 @@
 {
   "name": "planpeek",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "Keeps the plan beside the chat. When Claude asks about a step (A13, PHASE 0), the panel opens the plan with that step framed, its status and what it waits on, and draws the plan as a graph on request.",
   "author": {
     "name": "Melih Güven",

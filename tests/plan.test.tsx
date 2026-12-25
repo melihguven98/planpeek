@@ -992,7 +992,10 @@ test('the decisions a plan names are listed under the list and the plain tab, th
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // They come folded away under their heading, and open at a press.
   expect(await ui.find({ type: 'Text', text: /Decisions \(2\)$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^K2 · Yüzde$/ })).toBeUndefined()
+  await ui.press({ key: 'decisions-fold' })
   expect(await ui.find({ type: 'Text', text: /^K2 · Yüzde$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^Advised: \(b\) işleme göre al/ })).toBeDefined()
   // A step it bears on is a press away, framed where it stands.
