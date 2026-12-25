@@ -561,7 +561,7 @@ const planText = (plan: PlanData, key: string | null, t: Words): string => {
       const deps = one.deps.map(dep => items.find(other => other.key === dep)?.id).join(', ')
 
       lines.push(
-        `${'  '.repeat(depth)}- ${one.key === key ? '➤ ' : ''}${MARK[one.status]} **${one.id}** ${squeeze(one.title, 70)}${count}${deps ? ` ← ${deps}` : ''}`,
+        `${'  '.repeat(depth)}- ${one.key === key ? '➤ ' : ''}${MARK[one.status]} **${one.id}** - ${squeeze(one.title, 70)}${count}${deps ? ` ← ${deps}` : ''}`,
       )
       walk(one.key, depth + 1)
     }
@@ -1173,7 +1173,8 @@ export const register: Register = (on, options) => {
       return (
         <Box paddingLeft={depth * 2}>
           <Button key={`go-${one.key}`} plain onPress={() => update($, selected, () => one.key)}>
-            <Text color={COLOR[one.status]}>{MARK[one.status]}</Text> <Text bold>{one.id}</Text>{' '}
+            <Text color={COLOR[one.status]}>{MARK[one.status]}</Text> <Text bold>{one.id}</Text>
+            {' - '}
             {squeeze(one.title, 80)}
             {inside.length > 0 && (
               <Text dimColor>
